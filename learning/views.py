@@ -795,7 +795,12 @@ def add_task(request, module_id):
         return denied
     module = owned_module_or_404(request, module_id)
     if request.method != "POST":
-        return render(request, "add_task.html", {"module": module, "allowed_languages": ["python", "javascript", "csharp", "java", "cpp"]})
+        return render(request, "add_task.html", {
+            "module": module,
+            "allowed_languages": ["python", "javascript", "csharp", "java", "cpp"],
+            "form_values": None,
+            "quiz_json": "",
+        })
 
     title = request.POST.get("title", "").strip()
     description = request.POST.get("description", "").strip()
