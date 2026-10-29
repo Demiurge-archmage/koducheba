@@ -754,6 +754,7 @@ def _task_form_context(task, module=None):
         "module": module or (task.module if task and task.pk else None),
         "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
         "quiz_json": _quiz_form_json(task),
+        "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
         "allowed_languages": task.allowed_languages if task and task.allowed_languages else ["python", "javascript", "csharp", "java", "cpp"],
         "function_parameters_json": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
     }
