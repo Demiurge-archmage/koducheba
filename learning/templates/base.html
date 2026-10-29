@@ -54,13 +54,13 @@
         .account-menu summary { list-style: none; cursor: pointer; }
         .account-menu summary::-webkit-details-marker { display: none; }
         .account-trigger {
-            display: inline-flex; align-items: center; gap: 10px; max-width: min(320px, 70vw);
+            display: inline-flex; align-items: center; gap: 10px; width: max-content; max-width: min(460px, 92vw);
             padding: 10px 14px; border: 1px solid var(--border); border-radius: 13px;
             background: #fff; color: var(--text); font-weight: 750; box-shadow: 0 3px 10px rgba(26,38,62,.04);
         }
         .account-trigger:hover, .account-menu[open] .account-trigger { border-color: #c7d2fe; background: #f8faff; }
         .account-avatar { display: inline-flex; flex: 0 0 30px; width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: 10px; background: #eef2ff; color: #4338ca; }
-        .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .account-name { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .account-chevron { color: var(--muted); font-size: .8rem; }
         .account-dropdown {
             position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(310px, calc(100vw - 36px));
