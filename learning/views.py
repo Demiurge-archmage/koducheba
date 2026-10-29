@@ -674,6 +674,30 @@ def _save_task_tests(task, tests, execution_mode):
     task.user_progress.update(completed=False, completed_at=None)
 
 
+def _validate_quiz_questions(parsed, *, label="Тестовый бланк"):
+    """Проверяет список вопросов бланка; используется формой задачи и импортом JSON."""
+    if not isinstance(parsed, list) or len(parsed) > 20:
+        raise ValueError(f"{label} должен быть JSON-списком от 1 до 20 вопросов.")
+    questions = []
+    for index, item in enumerate(parsed, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"{label}, вопрос №{index}: ожидается объект с полями text, options и correct_option.")
+        text = item.get("text")
+        options = item.get("options")
+        correct_option = item.get("correct_option")
+        points = item.get("points", 1)
+        if not isinstance(text, str) or not text.strip() or len(text.strip()) > 500:
+            raise ValueError(f"{label}, вопрос №{index}: поле text должно быть непустой строкой до 500 символов.")
+        if not isinstance(options, list) or not 2 <= len(options) <= 10 or not all(isinstance(opt, str) and opt.strip() for opt in options):
+            raise ValueError(f"{label}, вопрос №{index}: options должен быть списком из 2–10 непустых строк-вариантов.")
+        if not isinstance(correct_option, int) or isinstance(correct_option, bool) or not 0 <= correct_option < len(options):
+            raise ValueError(f"{label}, вопрос №{index}: correct_option — целое число от 0 до {len(options) - 1} (номер правильного варианта).")
+        if not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
+            raise ValueError(f"{label}, вопрос №{index}: points должен быть целым числом от 1 до 100.")
+        questions.append({"text": text.strip(), "options": [opt.strip() for opt in options], "correct_option": correct_option, "points": points})
+    return questions
+
+
 def _parse_quiz_questions(request):
     """Разбирает JSON тестового бланка, который преподаватель даёт после решения задачи."""
     raw = request.POST.get("quiz_json", "").strip()
@@ -683,26 +707,7 @@ def _parse_quiz_questions(request):
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ValueError(f"JSON тестового бланка содержит ошибку: {exc.msg} (позиция {exc.pos}).") from exc
-    if not isinstance(parsed, list) or len(parsed) > 20:
-        raise ValueError("Тестовый бланк должен быть JSON-списком от 1 до 20 вопросов.")
-    questions = []
-    for index, item in enumerate(parsed, start=1):
-        if not isinstance(item, dict):
-            raise ValueError(f"Вопрос №{index}: ожидается объект с полями text, options и correct_option.")
-        text = item.get("text")
-        options = item.get("options")
-        correct_option = item.get("correct_option")
-        points = item.get("points", 1)
-        if not isinstance(text, str) or not text.strip() or len(text.strip()) > 500:
-            raise ValueError(f"Вопрос №{index}: поле text должно быть непустой строкой до 500 символов.")
-        if not isinstance(options, list) or not 2 <= len(options) <= 10 or not all(isinstance(opt, str) and opt.strip() for opt in options):
-            raise ValueError(f"Вопрос №{index}: options должен быть списком из 2–10 непустых строк-вариантов.")
-        if not isinstance(correct_option, int) or isinstance(correct_option, bool) or not 0 <= correct_option < len(options):
-            raise ValueError(f"Вопрос №{index}: correct_option — целое число от 0 до {len(options) - 1} (номер правильного варианта).")
-        if not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
-            raise ValueError(f"Вопрос №{index}: points должен быть целым числом от 1 до 100.")
-        questions.append({"text": text.strip(), "options": [opt.strip() for opt in options], "correct_option": correct_option, "points": points})
-    return questions
+    return _validate_quiz_questions(parsed)
 
 
 def _save_quiz_questions(task, questions):
@@ -838,7 +843,120 @@ def add_task(request, module_id):
     return redirect("view_module", module_id=module.id)
 
 
-# Загрузка модуля из JSON
+# Импорт учебных материалов из JSON (модуля целиком или одной задачи в модуль)
+def _read_upload(request):
+    """Безопасно читает загруженный .json файл: проверка расширения, размера и кодировки."""
+    uploaded_file = request.FILES.get("module_file") or request.FILES.get("task_file")
+    if not uploaded_file or not uploaded_file.name:
+        raise ValueError("Файл не выбран")
+    if not uploaded_file.name.lower().endswith(".json"):
+        raise ValueError("Пожалуйста, загрузите файл в формате JSON")
+    if uploaded_file.size > 2 * 1024 * 1024:
+        raise ValueError("Размер файла не должен превышать 2 МБ")
+    return json.load(uploaded_file)
+
+
+def _validate_task_payload(task_data, *, index=None):
+    """Проверяет описание задачи из JSON; возвращает словарь с безопасными значениями."""
+    where = f"Задача №{index}: " if index is not None else ""
+    if not isinstance(task_data, dict):
+        raise ValueError(f"{where}описание задачи должно быть JSON-объектом")
+
+    task_title = task_data.get("title", "Новая задача")
+    task_description = task_data.get("description", "")
+    task_examples = task_data.get("examples", "")
+    test_cases = task_data.get("test_cases", [])
+    task_order = task_data.get("order", index if index is not None else 0)
+
+    if not isinstance(task_title, str) or not task_title.strip() or len(task_title.strip()) > 200:
+        raise ValueError(f"{where}название задачи должно содержать от 1 до 200 символов")
+    if not isinstance(task_description, str) or not isinstance(task_examples, str):
+        raise ValueError(f"{where}описание и примеры задачи должны быть текстом")
+    if not isinstance(test_cases, list) or not all(
+        isinstance(case, dict)
+        and "expected" in case
+        and isinstance(case["expected"], (str, int, float, bool, list, dict, type(None)))
+        for case in test_cases
+    ):
+        raise ValueError(f"{where}test_cases должен быть списком тестов с JSON-полем expected")
+    if not isinstance(task_order, int) or isinstance(task_order, bool):
+        raise ValueError(f"{where}порядок задачи должен быть целым числом")
+
+    execution_mode = task_data.get("execution_mode", Task.EXECUTION_PROGRAM)
+    allowed_languages = task_data.get("allowed_languages", ["python", "javascript", "csharp", "java", "cpp"])
+    function_name = task_data.get("function_name", "")
+    function_parameters = task_data.get("function_parameters", [])
+    return_type = task_data.get("return_type", "any")
+    feedback_mode = task_data.get("feedback_mode", Task.FEEDBACK_DETAILED)
+    quiz_questions = task_data.get("quiz_questions", [])
+    if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
+        raise ValueError(f"{where}execution_mode должен быть program или function")
+    if not isinstance(allowed_languages, list) or not allowed_languages or any(lang not in ("python", "javascript", "csharp", "java", "cpp") for lang in allowed_languages):
+        raise ValueError(f"{where}allowed_languages должен содержать один или несколько поддерживаемых языков: python, javascript, csharp, java, cpp")
+    if execution_mode == Task.EXECUTION_FUNCTION and (not isinstance(function_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)):
+        raise ValueError(f"{where}для режима function требуется корректный function_name")
+    if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
+        raise ValueError(f"{where}function_parameters должен быть списком строк")
+    if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
+        raise ValueError(f"{where}недопустимый return_type")
+    if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
+        raise ValueError(f"{where}недопустимый feedback_mode")
+    # Бланк необязателен: пустой список означает «бланка нет», всё остальное проходит ту же валидацию, что и форма.
+    validated_quiz = _validate_quiz_questions(quiz_questions, label=f"{where}тестовый бланк") if quiz_questions else []
+
+    return {
+        "title": task_title.strip(),
+        "description": task_description,
+        "examples": task_examples,
+        "test_cases": test_cases,
+        "order": task_order,
+        "execution_mode": execution_mode,
+        "allowed_languages": allowed_languages,
+        "function_name": function_name,
+        "function_parameters": function_parameters,
+        "return_type": return_type,
+        "feedback_mode": feedback_mode,
+        "quiz_questions": validated_quiz,
+    }
+
+
+def _create_tasks_from_payload(validated_tasks, module):
+    """Создаёт задачи (тесты и тестовые бланки) из уже проверенного списка задач."""
+    tasks = [
+        Task(
+            title=item["title"], description=item["description"],
+            examples=item["examples"], test_cases=item["test_cases"], module=module,
+            order=item["order"], allowed_languages=item["allowed_languages"],
+            execution_mode=item["execution_mode"], function_name=item["function_name"],
+            function_parameters=item["function_parameters"], return_type=item["return_type"],
+            feedback_mode=item["feedback_mode"],
+        )
+        for item in validated_tasks
+    ]
+    Task.objects.bulk_create(tasks)
+    for task, item in zip(tasks, validated_tasks):
+        converted = []
+        for case in item["test_cases"]:
+            if task.execution_mode == Task.EXECUTION_FUNCTION:
+                input_data = case.get("args", [])
+                if not isinstance(input_data, list):
+                    raise ValueError(f"Для функциональных тестов args должен быть списком (задача «{task.title}»)")
+            else:
+                input_data = case.get("input", "")
+                if not isinstance(input_data, str):
+                    raise ValueError(f"Для программных тестов input должен быть строкой (задача «{task.title}»)")
+            visibility = case.get("visibility", TestCase.VISIBILITY_PUBLIC)
+            points = case.get("points", 1)
+            if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN) or not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
+                raise ValueError(f"Проверьте visibility и points в тестах задачи «{task.title}»")
+            converted.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
+        if converted:
+            _save_task_tests(task, converted, task.execution_mode)
+        if item["quiz_questions"]:
+            _save_quiz_questions(task, item["quiz_questions"])
+    return tasks
+
+
 @login_required
 @require_POST
 def upload_json(request):
@@ -846,30 +964,16 @@ def upload_json(request):
     if denied:
         return denied
 
-    uploaded_file = request.FILES.get("module_file")
-
-    if not uploaded_file or not uploaded_file.name:
-        messages.error(request, "Файл не выбран")
-        return redirect("dashboard")
-
-    if not uploaded_file.name.lower().endswith(".json"):
-        messages.error(request, "Пожалуйста, загрузите файл в формате JSON")
-        return redirect("dashboard")
-
     try:
-        if uploaded_file.size > 2 * 1024 * 1024:
-            messages.error(request, "Размер файла не должен превышать 2 МБ")
-            return redirect("dashboard")
-
-        data = json.load(uploaded_file)
-
+        data = _read_upload(request)
         if not isinstance(data, dict):
             raise ValueError("Корень JSON должен быть объектом")
 
         task_data_list = data.get("tasks", [])
-
         if not isinstance(task_data_list, list):
             raise ValueError("Поле tasks должно быть списком")
+        if len(task_data_list) > 100:
+            raise ValueError("В модуле не может быть больше 100 задач")
 
         with transaction.atomic():
             module_title = data.get("title", "Новый модуль")
@@ -886,81 +990,8 @@ def upload_json(request):
                 order=(Module.objects.order_by("-order").values_list("order", flat=True).first() or 0) + 1,
             )
 
-            tasks = []
-
-            for index, task_data in enumerate(task_data_list):
-                if not isinstance(task_data, dict):
-                    raise ValueError("Каждая задача должна быть объектом")
-
-                task_title = task_data.get("title", "Новая задача")
-                task_description = task_data.get("description", "")
-                task_examples = task_data.get("examples", "")
-                test_cases = task_data.get("test_cases", [])
-                task_order = task_data.get("order", index)
-
-                if not isinstance(task_title, str) or not task_title.strip() or len(task_title.strip()) > 200:
-                    raise ValueError("Название каждой задачи должно содержать от 1 до 200 символов")
-                if not isinstance(task_description, str) or not isinstance(task_examples, str):
-                    raise ValueError("Описание и примеры задачи должны быть текстом")
-                if not isinstance(test_cases, list) or not all(
-                    isinstance(case, dict)
-                    and "expected" in case
-                    and isinstance(case["expected"], (str, int, float, bool, list, dict, type(None)))
-                    for case in test_cases
-                ):
-                    raise ValueError("test_cases должен быть списком тестов с JSON-полем expected")
-                if not isinstance(task_order, int) or isinstance(task_order, bool):
-                    raise ValueError("Порядок задачи должен быть целым числом")
-
-                execution_mode = task_data.get("execution_mode", Task.EXECUTION_PROGRAM)
-                allowed_languages = task_data.get("allowed_languages", ["python", "javascript", "csharp", "java", "cpp"])
-                function_name = task_data.get("function_name", "")
-                function_parameters = task_data.get("function_parameters", [])
-                return_type = task_data.get("return_type", "any")
-                feedback_mode = task_data.get("feedback_mode", Task.FEEDBACK_DETAILED)
-                if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
-                    raise ValueError("execution_mode должен быть program или function")
-                if not isinstance(allowed_languages, list) or not allowed_languages or any(lang not in ("python", "javascript", "csharp", "java", "cpp") for lang in allowed_languages):
-                    raise ValueError("allowed_languages должен содержать один или несколько поддерживаемых языков: python, javascript, csharp, java, cpp")
-                if execution_mode == Task.EXECUTION_FUNCTION and (not isinstance(function_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)):
-                    raise ValueError("Для режима function требуется корректный function_name")
-                if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
-                    raise ValueError("function_parameters должен быть списком строк")
-                if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
-                    raise ValueError("Недопустимый return_type")
-                if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
-                    raise ValueError("Недопустимый feedback_mode")
-                tasks.append(
-                    Task(
-                        title=task_title.strip(), description=task_description,
-                        examples=task_examples, test_cases=test_cases, module=module,
-                        order=task_order, allowed_languages=allowed_languages,
-                        execution_mode=execution_mode, function_name=function_name,
-                        function_parameters=function_parameters, return_type=return_type,
-                        feedback_mode=feedback_mode,
-                    )
-                )
-
-            Task.objects.bulk_create(tasks)
-            for task, task_data in zip(tasks, task_data_list):
-                converted = []
-                for case in task_data.get("test_cases", []):
-                    if not isinstance(case, dict) or "expected" not in case:
-                        continue
-                    if task.execution_mode == Task.EXECUTION_FUNCTION:
-                        input_data = case.get("args", [])
-                        if not isinstance(input_data, list):
-                            raise ValueError("Для функциональных тестов args должен быть списком")
-                    else:
-                        input_data = case.get("input", "")
-                        if not isinstance(input_data, str):
-                            raise ValueError("Для программных тестов input должен быть строкой")
-                    visibility = case.get("visibility", TestCase.VISIBILITY_PUBLIC)
-                    points = case.get("points", 1)
-                    if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN) or not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
-                        raise ValueError("Проверьте visibility и points в тестах")
-                    converted.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
-                _save_task_tests(task, converted, task.execution_mode) if converted else None
+            validated_tasks = [_validate_task_payload(task_data, index=index) for index, task_data in enumerate(task_data_list)]
+            tasks = _create_tasks_from_payload(validated_tasks, module)
 
         messages.success(
             request,
@@ -979,6 +1010,37 @@ def upload_json(request):
         messages.error(request, "Не удалось загрузить модуль")
 
     return redirect("dashboard")
+
+
+# Загрузка одной задачи в модуль из JSON
+@login_required
+@require_POST
+def upload_task_json(request, module_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    module = owned_module_or_404(request, module_id)
+
+    try:
+        data = _read_upload(request)
+        if not isinstance(data, dict):
+            raise ValueError("Корень JSON должен быть объектом с описанием задачи")
+        if "tasks" in data:
+            raise ValueError("Этот файл описывает целый модуль. Для импорта модуля используйте загрузку на странице «Учебные модули».")
+
+        with transaction.atomic():
+            validated = _validate_task_payload(data)
+            validated["order"] = module.tasks.count()  # Порядок задаём сами, чтобы задача встала последней.
+            _create_tasks_from_payload([validated], module)
+
+        # Ответы бланка не возвращаем в сообщение — они выводятся на странице редактирования задачи.
+        messages.success(request, f'Задача «{validated["title"]}» добавлена в модуль.')
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError) as exc:
+        messages.error(request, f"Ошибка загрузки файла задачи: {exc}")
+    except Exception:
+        messages.error(request, "Не удалось загрузить задачу")
+
+    return redirect("view_module", module_id=module.id)
 
 
 # Редактирование модуля

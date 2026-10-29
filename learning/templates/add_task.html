@@ -40,6 +40,7 @@
                     <li>Выбери, что ученик должен написать: целую программу или функцию.</li>
                     <li>Отметь языки, на которых разрешено отправлять решение.</li>
                     <li>Добавь тесты: входные данные и правильный ответ для каждого случая.</li>
+                    <li>Необязательно добавь <strong>тестовый бланк</strong> — теоретические вопросы, которые ученик пройдёт после решения задачи (см. пункт 7).</li>
                     <li>Нажми «Добавить задачу». Ученики будут получать баллы за пройденные тесты.</li>
                 </ol>
                 <p><strong>Важно:</strong> пример решения ученику здесь не нужен. Поле «Примеры и подсказки» предназначено для пояснений, форматов ввода/вывода или примеров из условия, а не для скрытых тестов.</p>
@@ -125,6 +126,31 @@
             <div class="help-content">
                 <p><strong>Подробная для открытых тестов</strong> — ученику показывается дополнительная информация о результатах открытых тестов. Скрытые тесты остаются скрытыми.</p>
                 <p><strong>Только статус прохождения тестов</strong> — ученик видит сводный статус без подробностей по каждому открытому тесту.</p>
+            </div>
+        </details>
+        <details>
+            <summary>7. Тестовые бланки после решения задачи</summary>
+            <div class="help-content">
+                <p><strong>Тестовый бланк</strong> — это теоретический мини-тест с вариантами ответов, который открывается ученику <em>после успешного решения задачи</em>. Он проверяет знание синтаксиса и теории, а не код: проверка решений выполняется отдельными автотестами из поля «Тесты в JSON».</p>
+                <p>Бланк заполняется в поле «Тестовый бланк после решения» в формате JSON-списка. У каждого вопроса есть:</p>
+                <ul>
+                    <li><code>text</code> — формулировка вопроса (до 500 символов);</li>
+                    <li><code>options</code> — 2–10 вариантов ответа;</li>
+                    <li><code>correct_option</code> — номер правильного варианта, начиная с <strong>0</strong>;</li>
+                    <li><code>points</code> — необязательный вес вопроса (целое от 1 до 100, по умолчанию 1).</li>
+                </ul>
+                <p><strong>Пример:</strong> вопрос про условные операторы в Python.</p>
+                <pre>[
+  {
+    "text": "Как выглядят условные операторы в Python?",
+    "options": ["if, else, then", "if, else", "elif, elthen"],
+    "correct_option": 1,
+    "points": 1
+  }
+]</pre>
+                <p>Ограничения: от 1 до 20 вопросов на задачу; оставь поле пустым, если бланк не нужен. Баллы за бланк не влияют на выполнение задачи — они показывают, насколько хорошо ученик усвоил теорию, и хранятся отдельно для каждой пары «ученик — задача». Пересдать бланк можно, пока он пройден не полностью.</p>
+                <p>Правильные ответы видны только преподавателю, который составляет бланк: ученик не может подсмотреть их на странице задачи.</p>
+                <div class="quick-examples"><button type="button" class="small-button" id="fill-quiz-help-example">Вставить пример в поле бланка</button></div>
             </div>
         </details>
     </section>
@@ -258,10 +284,12 @@
     });
     const quizField = document.getElementById('quiz_json');
     const quizExample = '[\n  {\n    "text": "Как выглядят условные операторы в Python?",\n    "options": ["if, else, then", "if, else", "elif, elthen"],\n    "correct_option": 1,\n    "points": 1\n  }\n]';
-    document.getElementById('fill-quiz-example').addEventListener('click', () => {
+    const fillQuizExample = () => {
         quizField.value = quizExample;
         quizField.focus();
-    });
+    };
+    document.getElementById('fill-quiz-example').addEventListener('click', fillQuizExample);
+    document.getElementById('fill-quiz-help-example').addEventListener('click', fillQuizExample);
     mode.addEventListener('change', update);
     tests.addEventListener('input', update);
     update();

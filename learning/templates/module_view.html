@@ -37,6 +37,53 @@
     <p class="muted" style="font-size: .88rem; margin: 8px 0 0;">Задача засчитывается после успешного прохождения всех настроенных тестов.</p>
 </section>
 
+{% if user.is_superuser or module.created_by_id == user.id %}
+<section class="card" style="margin-bottom: 20px;">
+    <details>
+        <summary style="cursor: pointer; font-weight: 750;">Импортировать задачу из JSON-файла</summary>
+        <p class="muted" style="margin: 14px 0 10px;">Загрузите один файл с описанием <strong>одной задачи</strong> — она добавится в конец модуля. Формат тот же, что у элемента <code>tasks</code> в импорте модуля: обязательны <code>title</code> и <code>description</code>, далее <code>test_cases</code> и необязательный тестовый бланк <code>quiz_questions</code>.</p>
+        <form method="post" action="{% url 'upload_task_json' module.id %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="field">
+                <label for="task_file">Файл задачи (JSON, до 2 МБ)</label>
+                <input id="task_file" type="file" name="task_file" accept=".json,application/json" required>
+            </div>
+            <div class="actions" style="margin-top: 0;">
+                <button class="button" type="submit">Загрузить задачу</button>
+                <a class="button secondary" href="{% url 'add_task' module.id %}">Заполнить форму вручную</a>
+            </div>
+        </form>
+        <details style="margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: #fbfbff;">
+            <summary style="cursor: pointer; font-weight: 700; color: var(--primary);">Пример файла задачи</summary>
+            <pre style="overflow-x: auto; margin: 12px 0 0; padding: 14px; border-radius: 10px; background: #171827; color: #f3f4ff; font-size: .86rem; line-height: 1.55; white-space: pre;"><code>{
+  "title": "Сумма двух чисел",
+  "description": "Реализуйте функцию add_numbers(a, b), возвращающую сумму двух чисел.",
+  "examples": "add_numbers(2, 3) = 5",
+  "execution_mode": "function",
+  "allowed_languages": ["python", "javascript"],
+  "function_name": "add_numbers",
+  "function_parameters": ["a", "b"],
+  "return_type": "number",
+  "feedback_mode": "detailed",
+  "test_cases": [
+    { "args": [2, 3], "expected": 5, "visibility": "public", "points": 1 },
+    { "args": [-1, 1], "expected": 0, "visibility": "hidden", "points": 2 }
+  ],
+  "quiz_questions": [
+    {
+      "text": "Как выглядят условные операторы в Python?",
+      "options": ["if, else, then", "if, else", "elif, elthen"],
+      "correct_option": 1,
+      "points": 1
+    }
+  ]
+}</code></pre>
+            <p class="muted" style="margin: 10px 0 0;">Для режима <code>"execution_mode": "program"</code> вместо <code>args</code> используйте <code>input</code> (текст для stdin), а поля <code>function_*</code> не нужны. Поле <code>quiz_questions</code> можно опустить.</p>
+        </details>
+    </details>
+</section>
+{% endif %}
+
 <section class="card">
     <div class="section-heading">
         <div>

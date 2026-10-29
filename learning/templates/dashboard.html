@@ -36,9 +36,9 @@
 
     <details style="margin-top: 22px; border: 1px solid var(--border, #e5e7eb); border-radius: 14px; padding: 16px 18px; background: #fbfbff;">
         <summary style="cursor: pointer; font-weight: 700; color: var(--primary, #6256d9);">
-            Посмотреть пример JSON-файла
+            Посмотреть пример JSON-файла модуля
         </summary>
-        <p class="muted" style="margin: 12px 0;">Структура файла должна содержать название и описание модуля, а также список задач. Для каждой задачи можно указать название, условие, примеры и ожидаемый вывод в <code>test_cases</code>.</p>
+        <p class="muted" style="margin: 12px 0;">Файл описывает весь модуль: название, описание и список задач (<code>tasks</code>). У каждой задачи можно указать способ проверки (<code>execution_mode</code>: <code>program</code> или <code>function</code>), разрешённые языки, автотесты (<code>test_cases</code>) и необязательный <strong>тестовый бланк</strong> (<code>quiz_questions</code>) — теоретические вопросы, которые ученик пройдёт после решения задачи.</p>
         <pre style="overflow-x: auto; padding: 16px; border-radius: 10px; background: #171827; color: #f3f4ff; font-size: .88rem; line-height: 1.55; white-space: pre;"><code>{
   "title": "Основы Python: переменные",
   "description": "Знакомство с переменными и выводом данных.",
@@ -47,29 +47,45 @@
       "title": "Первый вывод",
       "description": "Выведите на экран текст Привет, мир!",
       "examples": "Ожидаемый результат: Привет, мир!",
+      "execution_mode": "program",
+      "allowed_languages": ["python", "javascript"],
       "test_cases": [
         {
           "input": "",
-          "expected": "Привет, мир!"
+          "expected": "Привет, мир!",
+          "visibility": "public",
+          "points": 1
         }
       ],
+      "feedback_mode": "detailed",
       "order": 0
     },
     {
-      "title": "Значение переменной",
-      "description": "Создайте переменную name со значением Аня и выведите её.",
-      "examples": "name = \"Аня\"; print(name)",
+      "title": "Сумма двух чисел",
+      "description": "Реализуйте функцию add_numbers(a, b), возвращающую сумму двух чисел.",
+      "examples": "add_numbers(2, 3) = 5",
+      "execution_mode": "function",
+      "allowed_languages": ["python", "javascript", "java", "csharp", "cpp"],
+      "function_name": "add_numbers",
+      "function_parameters": ["a", "b"],
+      "return_type": "number",
       "test_cases": [
+        { "args": [2, 3], "expected": 5, "visibility": "public", "points": 1 },
+        { "args": [-1, 1], "expected": 0, "visibility": "hidden", "points": 2 }
+      ],
+      "quiz_questions": [
         {
-          "input": "",
-          "expected": "Аня"
+          "text": "Как выглядят условные операторы в Python?",
+          "options": ["if, else, then", "if, else", "elif, elthen"],
+          "correct_option": 1,
+          "points": 1
         }
       ],
       "order": 1
     }
   ]
 }</code></pre>
-        <p class="muted" style="margin: 12px 0 0;">Сохраните содержимое в файл с расширением <code>.json</code> в кодировке UTF-8. Размер файла — не более 2 МБ.</p>
+        <p class="muted" style="margin: 12px 0 0;">Сохраните содержимое в файл с расширением <code>.json</code> в кодировке UTF-8. Размер файла — не более 2 МБ, задач в модуле — не более 100. В <code>quiz_questions</code> до 20 вопросов, у каждого 2–10 вариантов, а <code>correct_option</code> — номер правильного варианта, начиная с 0. Тот же формат используется для импорта одной задачи на странице модуля.</p>
     </details>
 </section>
 {% endif %}
