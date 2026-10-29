@@ -22,6 +22,13 @@ class CustomUserAdmin(UserAdmin):
                 "fields": ("full_name", "is_teacher", "is_teacher_coordinator", "created_at"),
             },
         ),
+        (
+            "Оформление",
+            {
+                "fields": ("theme_mode",),
+                "description": "Тема интерфейса по умолчанию для этого пользователя.",
+            },
+        ),
     )
 
     readonly_fields = ("created_at",)

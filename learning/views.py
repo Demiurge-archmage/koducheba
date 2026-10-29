@@ -302,6 +302,36 @@ def logout_view(request):
     return redirect("index")
 
 
+# Оформление (светлая/тёмная тема)
+@require_POST
+def set_theme(request):
+    """Переключает оформление интерфейса.
+
+    Работает и для гостей (значение кладётся в cookie), и для залогиненных
+    пользователей (настройка сохраняется в профиле). Принимается только значение
+    из белого списка ``theme.MODES`` — произвольные строки игнорируются, поэтому
+    данные пользователя не попадают в разметку и в cookie без проверки.
+    """
+    from . import theme as theme_lib
+
+    mode = theme_lib.normalize_mode(request.POST.get("mode"))
+    if not mode:
+        mode = theme_lib.DEFAULT_MODE
+
+    if request.user.is_authenticated:
+        if request.user.theme_mode != mode:
+            request.user.theme_mode = mode
+            request.user.save(update_fields=["theme_mode"])
+
+    redirect_to = request.POST.get("next") or request.META.get("HTTP_REFERER") or reverse("index")
+    # Защита от open-redirect: принимаем только относительный путь с этого хоста.
+    if not url_has_allowed_host_and_scheme(redirect_to, allowed_hosts=None, require_https=request.is_secure()):
+        redirect_to = reverse("index")
+
+    response = redirect(redirect_to)
+    return theme_lib.set_theme_cookie(response, mode, request=request)
+
+
 # Панель управления
 @login_required
 def dashboard(request):
@@ -752,10 +782,52 @@ def _task_form_context(task, module=None):
     return {
         "task": task,
         "module": module or (task.module if task and task.pk else None),
+        "form_values": {
+            "title": task.title if task else "",
+            "description": task.description if task else "",
+            "examples": task.examples if task else "",
+            "execution_mode": task.execution_mode if task else Task.EXECUTION_PROGRAM,
+            "function_name": task.function_name if task else "",
+            "function_parameters": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
+            "return_type": task.return_type if task else "any",
+            "feedback_mode": task.feedback_mode if task else Task.FEEDBACK_DETAILED,
+            "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
+            "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
+            "quiz_json": _quiz_form_json(task),
+        },
         "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
         "quiz_json": _quiz_form_json(task),
+        "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
         "allowed_languages": task.allowed_languages if task and task.allowed_languages else ["python", "javascript", "csharp", "java", "cpp"],
         "function_parameters_json": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
+    }
+
+
+def _add_task_context(module, *, allowed_languages=None):
+    """Контекст пустой формы новой задачи: все переменные шаблона заданы явно,
+    чтобы Django не падал с VariableDoesNotExist при GET-запросе."""
+    defaults = {
+        "title": "",
+        "description": "",
+        "examples": "",
+        "execution_mode": Task.EXECUTION_PROGRAM,
+        "function_name": "",
+        "function_parameters": "[]",
+        "return_type": "any",
+        "feedback_mode": Task.FEEDBACK_DETAILED,
+        "expected_output": "",
+        "test_cases_json": "",
+        "quiz_json": "",
+    }
+    return {
+        "module": module,
+        "task": None,
+        "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"],
+        "form_values": defaults,
+        "test_cases_json": "",
+        "quiz_json": "",
+        "expected_output": "",
+        "function_parameters_json": "[]",
     }
 
 
@@ -795,7 +867,7 @@ def add_task(request, module_id):
         return denied
     module = owned_module_or_404(request, module_id)
     if request.method != "POST":
-        return render(request, "add_task.html", {"module": module, "allowed_languages": ["python", "javascript", "csharp", "java", "cpp"]})
+        return render(request, "add_task.html", _add_task_context(module))
 
     title = request.POST.get("title", "").strip()
     description = request.POST.get("description", "").strip()
@@ -828,7 +900,10 @@ def add_task(request, module_id):
             raise ValueError("Параметры функции должны быть JSON-списком строк.")
     except (ValueError, json.JSONDecodeError) as exc:
         messages.error(request, str(exc))
-        return render(request, "add_task.html", {"module": module, "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"], "form_values": request.POST, "quiz_json": request.POST.get("quiz_json", "")})
+        context = _add_task_context(module, allowed_languages=allowed_languages)
+        context["form_values"] = request.POST
+        context["quiz_json"] = request.POST.get("quiz_json", "")
+        return render(request, "add_task.html", context)
 
     task = Task.objects.create(
         title=title, description=description, examples=examples, module=module,

@@ -3,19 +3,19 @@
 {% block head %}
 <style>
     .help-panel { margin: 0 0 22px; }
-    .help-panel details { border: 1px solid var(--border); border-radius: 12px; background: #fff; margin: 10px 0; overflow: hidden; }
-    .help-panel summary { cursor: pointer; padding: 14px 16px; font-weight: 750; color: var(--text); background: #f8fafc; }
+    .help-panel details { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin: 10px 0; overflow: hidden; }
+    .help-panel summary { cursor: pointer; padding: 14px 16px; font-weight: 750; color: var(--text); background: var(--surface-alt); }
     .help-panel details[open] summary { border-bottom: 1px solid var(--border); }
     .help-content { padding: 15px 17px; }
     .help-content p:last-child, .help-content ul:last-child { margin-bottom: 0; }
     .help-content li { margin: 5px 0; }
-    .help-content pre, .sample-json { padding: 12px; background: #101827; color: #e5edf8; border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+    .help-content pre, .sample-json { padding: 12px; background: var(--code-bg); color: var(--code-text); border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
     .field-help { margin: 6px 0 0; font-size: .91rem; color: var(--muted); }
     .inline-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 18px 0 0; font-weight: 500; }
     .inline-label input { width: auto; }
     .quick-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
-    .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; background: white; color: var(--text); cursor: pointer; font: inherit; font-size: .9rem; }
-    .small-button:hover { background: #f1f5f9; }
+    .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .9rem; }
+    .small-button:hover { background: var(--hover); }
     .field-error { color: var(--danger); font-weight: 650; }
     .required-note { font-size: .9rem; color: var(--muted); }
 </style>
@@ -23,7 +23,7 @@
 {% block content %}
 <div class="narrow">
     <a href="{% url 'view_module' module.id %}" class="muted" style="display:inline-flex; margin-bottom:20px;">← Вернуться к модулю</a>
-    <section class="card" style="background:linear-gradient(135deg,#fff 0%,#f0f2ff 100%);margin-bottom:22px;">
+    <section class="card hero-card" style="margin-bottom:22px;">
         <div class="eyebrow">Конструктор курса</div>
         <h1>Добавление задачи</h1>
         <p class="muted" style="margin-bottom:0;">Модуль: <strong>{{ module.title }}</strong></p>
@@ -159,17 +159,17 @@
         <form method="post">{% csrf_token %}
             <div class="field">
                 <label for="title">Название задачи *</label>
-                <input id="title" name="title" maxlength="200" required value="{{ form_values.title|default:'' }}" placeholder="Например, Сумма двух чисел">
+                <input id="title" name="title" maxlength="200" required value="{{ form_values.title }}" placeholder="Например, Сумма двух чисел">
                 <p class="field-help">Короткое название, которое ученик увидит в списке задач.</p>
             </div>
             <div class="field">
                 <label for="description">Условие задачи *</label>
-                <textarea id="description" name="description" rows="5" required placeholder="Например: Напишите программу, которая получает два целых числа и выводит их сумму.">{{ form_values.description|default:'' }}</textarea>
+                <textarea id="description" name="description" rows="5" required placeholder="Например: Напишите программу, которая получает два целых числа и выводит их сумму.">{{ form_values.description }}</textarea>
                 <p class="field-help">Опиши, что нужно сделать, какие данные поступают и что требуется получить. Укажи ограничения, если они важны.</p>
             </div>
             <div class="field">
                 <label for="examples">Примеры и подсказки</label>
-                <textarea id="examples" name="examples" rows="4" placeholder="Например: Ввод: 2 3&#10;Вывод: 5">{{ form_values.examples|default:'' }}</textarea>
+                <textarea id="examples" name="examples" rows="4" placeholder="Например: Ввод: 2 3&#10;Вывод: 5">{{ form_values.examples }}</textarea>
                 <p class="field-help">Необязательное пояснение для ученика. Это поле не заменяет автоматические тесты.</p>
             </div>
             <div class="field">
@@ -195,7 +195,7 @@
                 <p class="field-help" style="margin-bottom:16px;">Заполняются, если выбран режим «Функция».</p>
                 <div class="field">
                     <label for="function_name">Имя функции</label>
-                    <input id="function_name" name="function_name" placeholder="Например, add_numbers" value="{{ form_values.function_name|default:'' }}">
+                    <input id="function_name" name="function_name" placeholder="Например, add_numbers" value="{{ form_values.function_name }}">
                     <p class="field-help">Имя должно совпадать с тем, которое ученик использует в своём решении.</p>
                 </div>
                 <div class="field">
@@ -219,12 +219,12 @@
 
             <div class="field" id="expected-output-field">
                 <label for="expected_output">Ожидаемый вывод (для режима «Программа»)</label>
-                <textarea id="expected_output" name="expected_output" rows="3" placeholder="Например: 5">{{ form_values.expected_output|default:'' }}</textarea>
+                <textarea id="expected_output" name="expected_output" rows="3" placeholder="Например: 5">{{ form_values.expected_output }}</textarea>
                 <p class="field-help">Используй это поле только для простого задания с одним тестом без JSON. Если ниже указан список тестов, ожидаемые ответы берутся из их поля <code>expected</code>.</p>
             </div>
             <div class="field">
                 <label for="test_cases_json">Тесты в JSON</label>
-                <textarea id="test_cases_json" name="test_cases_json" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder='Для программы: [{"input":"2 3", "expected":"5", "visibility":"public", "points":1}]'>{{ form_values.test_cases_json|default:'' }}</textarea>
+                <textarea id="test_cases_json" name="test_cases_json" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder='Для программы: [{"input":"2 3", "expected":"5", "visibility":"public", "points":1}]'>{{ form_values.test_cases_json }}</textarea>
                 <p class="field-help">Для режима «Программа» используй <code>input</code> (текст, передаваемый программе) и <code>expected</code> (ожидаемый вывод). Для режима «Функция» используй <code>args</code> (массив аргументов) и <code>expected</code> (возвращаемое значение). Каждый тест может содержать <code>visibility</code> — <code>public</code> или <code>hidden</code>, и <code>points</code> — целое число от 1 до 100.</p>
                 <p class="field-help">Допустимо от 1 до 50 тестов. Для режима «Функция» тесты обязательны. Для простого режима «Программа» можно вместо JSON указать один ожидаемый вывод в поле выше.</p>
             </div>
@@ -237,7 +237,7 @@
             </div>
             <div class="field">
                 <label for="quiz_json">Тестовый бланк после решения (необязательно)</label>
-                <textarea id="quiz_json" name="quiz_json" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder='[{"text": "Как выглядят условные операторы в Python?", "options": ["if, else, then", "if, else", "elif, elthen"], "correct_option": 1, "points": 1}]'>{{ quiz_json|default:form_values.quiz_json|default:'' }}</textarea>
+                <textarea id="quiz_json" name="quiz_json" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder='[{"text": "Как выглядят условные операторы в Python?", "options": ["if, else, then", "if, else", "elif, elthen"], "correct_option": 1, "points": 1}]'>{{ quiz_json }}</textarea>
                 <p class="field-help">Теоретические вопросы с вариантами ответов, которые ученик проходит <strong>после успешного решения задачи</strong>. Это не проверка кода, а мини-тест на знание синтаксиса.</p>
                 <p class="field-help">Формат JSON: список вопросов, у каждого — <code>text</code> (вопрос), <code>options</code> (2–10 вариантов), <code>correct_option</code> (номер правильного варианта, начиная с 0) и необязательное <code>points</code> (1–100, по умолчанию 1). Допустимо от 1 до 20 вопросов; оставь поле пустым, если бланк не нужен.</p>
                 <div class="quick-examples"><button type="button" class="small-button" id="fill-quiz-example">Вставить пример бланка</button></div>

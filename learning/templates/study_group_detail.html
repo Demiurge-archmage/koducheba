@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="actions" style="margin-top: 0; margin-bottom: 18px;"><a class="button secondary" href="{% url 'study_groups' %}">← Все группы</a></div>
-<section class="card" style="margin-bottom: 24px; background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%);">
+<section class="card hero-card" style="margin-bottom: 24px;">
     <div class="eyebrow">Управление группой</div>
     <h1 style="font-size: clamp(2rem, 4vw, 3rem);">{{ study_group.name }}</h1>
     {% if study_group.description %}<p class="muted">{{ study_group.description|linebreaksbr }}</p>{% endif %}

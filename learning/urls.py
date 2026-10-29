@@ -11,6 +11,7 @@ urlpatterns = [
     path("coordinator", views.coordinator_panel, name="coordinator_panel"),
     path("login", views.login_view, name="login"),
     path("logout", views.logout_view, name="logout"),
+    path("set-theme", views.set_theme, name="set_theme"),
     path("notifications", views.notifications, name="notifications"),
     path("group-invitations/<int:invitation_id>/respond", views.respond_to_group_invitation, name="respond_to_group_invitation"),
 
