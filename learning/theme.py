@@ -94,11 +94,13 @@ def theme_context(request, mode=None):
     }
 
 
-def set_theme_cookie(response, mode):
+def set_theme_cookie(response, mode, request=None):
     """Записывает выбранный режим в cookie ответа (только разрешённые значения)."""
     mode = normalize_mode(mode)
     if not mode:
         return response
+    if request is not None:
+        response.request = request
     response.set_cookie(
         COOKIE_NAME,
         mode,

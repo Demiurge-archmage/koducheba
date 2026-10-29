@@ -302,6 +302,36 @@ def logout_view(request):
     return redirect("index")
 
 
+# Оформление (светлая/тёмная тема)
+@require_POST
+def set_theme(request):
+    """Переключает оформление интерфейса.
+
+    Работает и для гостей (значение кладётся в cookie), и для залогиненных
+    пользователей (настройка сохраняется в профиле). Принимается только значение
+    из белого списка ``theme.MODES`` — произвольные строки игнорируются, поэтому
+    данные пользователя не попадают в разметку и в cookie без проверки.
+    """
+    from . import theme as theme_lib
+
+    mode = theme_lib.normalize_mode(request.POST.get("mode"))
+    if not mode:
+        mode = theme_lib.AUTO
+
+    if request.user.is_authenticated:
+        if request.user.theme_mode != mode:
+            request.user.theme_mode = mode
+            request.user.save(update_fields=["theme_mode"])
+
+    redirect_to = request.POST.get("next") or request.META.get("HTTP_REFERER") or reverse("index")
+    # Защита от open-redirect: принимаем только относительный путь с этого хоста.
+    if not url_has_allowed_host_and_scheme(redirect_to, allowed_hosts=None, require_https=request.is_secure()):
+        redirect_to = reverse("index")
+
+    response = redirect(redirect_to)
+    return theme_lib.set_theme_cookie(response, mode, request=request)
+
+
 # Панель управления
 @login_required
 def dashboard(request):
