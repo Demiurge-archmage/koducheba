@@ -33,6 +33,24 @@
         <h2 id="help-heading">Как устроена задача?</h2>
         <p class="muted">Задача состоит из условия для ученика и автоматических проверок. Заполни обязательные поля, выбери способ проверки и добавь хотя бы один тест.</p>
         <details open>
+            <summary>0. Можно загрузить задачу целиком из JSON-файла</summary>
+            <div class="help-content">
+                <p>Вместо ручного заполнения полей загрузи один файл <code>.json</code>, в котором описана <strong>вся задача</strong>: название, условие, примеры, способ проверки, разрешённые языки, входные данные и тесты, необязательный тестовый бланк. Файл заполнит форму ниже — останется проверить поля и нажать «Добавить задачу».</p>
+                <form method="post" action="{% url 'add_task' module.id %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="field">
+                        <label for="task_file">Файл задачи (JSON, до 2 МБ)</label>
+                        <input id="task_file" type="file" name="task_file" accept=".json,application/json">
+                        <p class="field-help">Если файл не выбран, форма работает как обычно. Файл модуля с полем <code>tasks</code> здесь не подойдёт — его загружай на странице «Учебные модули».</p>
+                    </div>
+                    <div class="actions" style="margin-top: 0;">
+                        <button class="small-button" type="submit">Загрузить файл и заполнить форму</button>
+                    </div>
+                </form>
+                <p class="field-help">Пример файла задачи есть на странице модуля в блоке «Импорт задачи из JSON-файла», а кнопку «JSON ↓» у любой готовой задачи можно использовать, чтобы выгрузить её описание и отредактировать.</p>
+            </div>
+        </details>
+        <details>
             <summary>1. С чего начать — короткая инструкция</summary>
             <div class="help-content">
                 <ol>

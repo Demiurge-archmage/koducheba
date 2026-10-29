@@ -39,20 +39,35 @@
 
 {% if user.is_superuser or module.created_by_id == user.id %}
 <section class="card" style="margin-bottom: 20px;">
-    <details>
-        <summary style="cursor: pointer; font-weight: 750;">Импортировать задачу из JSON-файла</summary>
-        <p class="muted" style="margin: 14px 0 10px;">Загрузите один файл с описанием <strong>одной задачи</strong> — она добавится в конец модуля. Формат тот же, что у элемента <code>tasks</code> в импорте модуля: обязательны <code>title</code> и <code>description</code>, далее <code>test_cases</code> и необязательный тестовый бланк <code>quiz_questions</code>.</p>
+    <details open>
+        <summary style="cursor: pointer; font-weight: 750;">Импорт задачи из JSON-файла</summary>
+        <p class="muted" style="margin: 14px 0 10px;">Один файл описывает <strong>всю задачу целиком</strong>: название, условие, примеры, способ проверки, входные данные тестов, сами тесты и необязательный тестовый бланк. Формат совпадает с элементом <code>tasks</code> из импорта модуля (обязательны только <code>title</code> и <code>description</code>). Доступны два способа:</p>
+        <div class="actions" style="margin: 0 0 14px;">
+            <a class="button secondary" href="{% url 'add_task' module.id %}">Заполнить форму вручную</a>
+        </div>
+
         <form method="post" action="{% url 'upload_task_json' module.id %}" enctype="multipart/form-data">
             {% csrf_token %}
             <div class="field">
-                <label for="task_file">Файл задачи (JSON, до 2 МБ)</label>
+                <label for="task_file">Быстрая загрузка: добавить задачу сразу (JSON, до 2 МБ)</label>
                 <input id="task_file" type="file" name="task_file" accept=".json,application/json" required>
             </div>
             <div class="actions" style="margin-top: 0;">
-                <button class="button" type="submit">Загрузить задачу</button>
-                <a class="button secondary" href="{% url 'add_task' module.id %}">Заполнить форму вручную</a>
+                <button class="button" type="submit">Загрузить задачу в модуль</button>
             </div>
         </form>
+
+        <form method="post" action="{% url 'add_task' module.id %}" enctype="multipart/form-data" style="margin-top: 16px;">
+            {% csrf_token %}
+            <div class="field">
+                <label for="task_file_fill_form">Через форму: файл заполнит все поля, их можно поправить перед сохранением</label>
+                <input id="task_file_fill_form" type="file" name="task_file" accept=".json,application/json" required>
+            </div>
+            <div class="actions" style="margin-top: 0;">
+                <button class="button secondary" type="submit">Загрузить и открыть форму</button>
+            </div>
+        </form>
+
         <details class="soft-panel" style="margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;">
             <summary style="cursor: pointer; font-weight: 700; color: var(--primary);">Пример файла задачи</summary>
             <pre style="overflow-x: auto; margin: 12px 0 0; padding: 14px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font-size: .86rem; line-height: 1.55; white-space: pre;"><code>{
@@ -78,7 +93,7 @@
     }
   ]
 }</code></pre>
-            <p class="muted" style="margin: 10px 0 0;">Для режима <code>"execution_mode": "program"</code> вместо <code>args</code> используйте <code>input</code> (текст для stdin), а поля <code>function_*</code> не нужны. Поле <code>quiz_questions</code> можно опустить.</p>
+            <p class="muted" style="margin: 10px 0 0;">Для режима <code>"execution_mode": "program"</code> вместо <code>args</code> используйте <code>input</code> (текст для stdin), а поля <code>function_*</code> не нужны. Поле <code>quiz_questions</code> можно опустить или оставить пустым списком. Кнопка «JSON ↓» у любой задачи в списке ниже выгружает её описание в таком же формате — файл можно править и загружать обратно.</p>
         </details>
     </details>
 </section>
@@ -108,6 +123,7 @@
                 <a class="button secondary" href="{% url 'task_editor' task.id %}">Открыть задачу →</a>
                 {% if user.is_superuser or module.created_by_id == user.id %}
                     <a class="button secondary" href="{% url 'edit_task' task.id %}">Редактировать</a>
+                    <a class="button secondary" href="{% url 'download_task_json' task.id %}" title="Скачать задачу целиком в JSON">JSON ↓</a>
                     <form method="post" action="{% url 'delete_task' task.id %}" onsubmit="return confirm('Удалить задачу и прогресс учеников по ней?');">
                         {% csrf_token %}
                         <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить</button>
