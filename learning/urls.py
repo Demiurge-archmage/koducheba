@@ -29,6 +29,7 @@ urlpatterns = [
     path("check_code", views.check_code, name="check_code"),
     path("submissions/<int:submission_id>", views.submission_status, name="submission_status"),
     path("save_code", views.save_code, name="save_code"),
+    path("task/<int:task_id>/quiz", views.submit_quiz, name="submit_quiz"),
 
     path(
         "create_module",

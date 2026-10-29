@@ -9,6 +9,17 @@
     .execution-help .help-body { padding: 14px 16px; }
     .execution-help pre { padding: 12px; background: #101827; color: #e5edf8; border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
     .execution-help li { margin: 5px 0; }
+    .quiz-card { border-top: 4px solid var(--primary); }
+    .quiz-question { padding: 16px 0; border-bottom: 1px dashed var(--border); }
+    .quiz-question:last-of-type { border-bottom: 0; }
+    .quiz-question-text { font-weight: 700; margin: 0 0 10px; }
+    .quiz-option { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin: 6px 0; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-weight: 500; }
+    .quiz-option:hover { background: #f8fafc; }
+    .quiz-option input { width: auto; }
+    .quiz-option.correct { border-color: #15803d; background: #f0fdf4; }
+    .quiz-option.wrong { border-color: #b42318; background: #fef2f2; }
+    .quiz-result { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--border); font-weight: 650; }
+    .quiz-locked { text-align: center; color: var(--muted); padding: 6px 0 2px; }
 </style>
 {% endblock %}
 

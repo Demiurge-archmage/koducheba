@@ -26,7 +26,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
 
-from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, GroupInvitation, SiteNotification, AuthEmailToken, TrustedDevice
+from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, GroupInvitation, SiteNotification, AuthEmailToken, TrustedDevice, QuizQuestion, QuizSubmission
 from .tasks import execute_submission, get_test_definitions
 
 
@@ -385,6 +385,14 @@ def task_editor(request, task_id):
         task=task,
     ).first()
 
+    quiz_questions = list(task.quiz_questions.all())
+    quiz_submission = QuizSubmission.objects.filter(user=request.user, task=task).first()
+    if quiz_questions and not request.user.is_teacher and not request.user.is_superuser:
+        # Тестовый бланк открывается только после успешного решения задачи.
+        solved = bool(progress and progress.completed)
+    else:
+        solved = True
+
     return render(
         request,
         "task_editor.html",
@@ -393,8 +401,70 @@ def task_editor(request, task_id):
             "saved_code": (
                 progress.code_solution if progress else ""
             ),
+            "quiz_questions": quiz_questions,
+            "quiz_submission": quiz_submission,
+            "quiz_unlocked": solved,
         },
     )
+
+
+# Ответы на тестовый бланк (теоретические вопросы после решения задачи).
+@login_required
+@require_POST
+def submit_quiz(request, task_id):
+    task = get_object_or_404(visible_tasks_for_user(request.user), pk=task_id)
+    questions = list(task.quiz_questions.all())
+    if not questions:
+        return JsonResponse({"error": "Для этой задачи нет тестового бланка."}, status=404)
+    if not (request.user.is_teacher or request.user.is_superuser):
+        progress = UserProgress.objects.filter(user=request.user, task=task, completed=True).exists()
+        if not progress:
+            return JsonResponse({"error": "Тестовый бланк откроется после успешного решения задачи."}, status=403)
+
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Некорректный JSON"}, status=400)
+
+    raw_answers = data.get("answers")
+    if not isinstance(raw_answers, dict):
+        return JsonResponse({"error": "Поле answers должно быть объектом «id вопроса — номер варианта»."}, status=400)
+
+    question_map = {question.pk: question for question in questions}
+    answers = {}
+    for key, value in raw_answers.items():
+        try:
+            question_id = int(key)
+            option_index = int(value)
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "Некорректный формат ответа."}, status=400)
+        question = question_map.get(question_id)
+        if question is None:
+            return JsonResponse({"error": "В бланке отсутствует вопрос с таким идентификатором."}, status=400)
+        if not 0 <= option_index < len(question.options):
+            return JsonResponse({"error": "Номер варианта выходит за пределы списка вариантов."}, status=400)
+        answers[question_id] = option_index
+
+    score = sum(q.points for q in questions if answers.get(q.pk) == q.correct_option)
+    max_score = sum(q.points for q in questions)
+    passed = bool(questions) and score == max_score
+    QuizSubmission.objects.update_or_create(
+        user=request.user,
+        task=task,
+        defaults={
+            "answers": {str(q_id): idx for q_id, idx in answers.items()},
+            "score": score,
+            "max_score": max_score,
+            "passed": passed,
+        },
+    )
+    return JsonResponse({
+        "score": score,
+        "max_score": max_score,
+        "passed": passed,
+        "total_questions": len(questions),
+        "answered": len(answers),
+    })
 
 
 # Проверка кода: пользовательский код никогда не исполняется в процессе Django.
@@ -599,6 +669,67 @@ def _save_task_tests(task, tests, execution_mode):
     task.user_progress.update(completed=False, completed_at=None)
 
 
+def _parse_quiz_questions(request):
+    """Разбирает JSON тестового бланка, который преподаватель даёт после решения задачи."""
+    raw = request.POST.get("quiz_json", "").strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"JSON тестового бланка содержит ошибку: {exc.msg} (позиция {exc.pos}).") from exc
+    if not isinstance(parsed, list) or len(parsed) > 20:
+        raise ValueError("Тестовый бланк должен быть JSON-списком от 1 до 20 вопросов.")
+    questions = []
+    for index, item in enumerate(parsed, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"Вопрос №{index}: ожидается объект с полями text, options и correct_option.")
+        text = item.get("text")
+        options = item.get("options")
+        correct_option = item.get("correct_option")
+        points = item.get("points", 1)
+        if not isinstance(text, str) or not text.strip() or len(text.strip()) > 500:
+            raise ValueError(f"Вопрос №{index}: поле text должно быть непустой строкой до 500 символов.")
+        if not isinstance(options, list) or not 2 <= len(options) <= 10 or not all(isinstance(opt, str) and opt.strip() for opt in options):
+            raise ValueError(f"Вопрос №{index}: options должен быть списком из 2–10 непустых строк-вариантов.")
+        if not isinstance(correct_option, int) or isinstance(correct_option, bool) or not 0 <= correct_option < len(options):
+            raise ValueError(f"Вопрос №{index}: correct_option — целое число от 0 до {len(options) - 1} (номер правильного варианта).")
+        if not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
+            raise ValueError(f"Вопрос №{index}: points должен быть целым числом от 1 до 100.")
+        questions.append({"text": text.strip(), "options": [opt.strip() for opt in options], "correct_option": correct_option, "points": points})
+    return questions
+
+
+def _save_quiz_questions(task, questions):
+    task.quiz_questions.all().delete()
+    QuizQuestion.objects.bulk_create([
+        QuizQuestion(
+            task=task,
+            text=item["text"],
+            options=item["options"],
+            correct_option=item["correct_option"],
+            points=item["points"],
+            order=index,
+        )
+        for index, item in enumerate(questions)
+    ])
+
+
+def _quiz_form_json(task):
+    """Сериализует бланк задачи обратно в редактируемый JSON (без индексов в correct_option-подсказках)."""
+    questions = list(task.quiz_questions.all()) if task and task.pk else []
+    if not questions:
+        return ""
+    return json.dumps(
+        [
+            {"text": q.text, "options": q.options, "correct_option": q.correct_option, "points": q.points}
+            for q in questions
+        ],
+        ensure_ascii=False,
+        indent=2,
+    )
+
+
 def _task_form_context(task, module=None):
     cases = list(task.cases.all()) if task and task.pk else []
     serialized = []
@@ -612,6 +743,7 @@ def _task_form_context(task, module=None):
         "task": task,
         "module": module or (task.module if task and task.pk else None),
         "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
+        "quiz_json": _quiz_form_json(task),
         "allowed_languages": task.allowed_languages if task and task.allowed_languages else ["python", "javascript", "csharp", "java", "cpp"],
         "function_parameters_json": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
     }
@@ -679,13 +811,14 @@ def add_task(request, module_id):
         if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
             raise ValueError("Выбран неизвестный режим обратной связи.")
         tests = _parse_task_tests(request, execution_mode, expected_output)
+        quiz_questions = _parse_quiz_questions(request)
         params_raw = request.POST.get("function_parameters", "[]").strip() or "[]"
         function_parameters = json.loads(params_raw)
         if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
             raise ValueError("Параметры функции должны быть JSON-списком строк.")
     except (ValueError, json.JSONDecodeError) as exc:
         messages.error(request, str(exc))
-        return render(request, "add_task.html", {"module": module, "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"], "form_values": request.POST})
+        return render(request, "add_task.html", {"module": module, "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"], "form_values": request.POST, "quiz_json": request.POST.get("quiz_json", "")})
 
     task = Task.objects.create(
         title=title, description=description, examples=examples, module=module,
@@ -695,6 +828,7 @@ def add_task(request, module_id):
         feedback_mode=feedback_mode,
     )
     _save_task_tests(task, tests, execution_mode)
+    _save_quiz_questions(task, quiz_questions)
     messages.success(request, "Задача добавлена!")
     return redirect("view_module", module_id=module.id)
 
@@ -906,6 +1040,7 @@ def edit_task(request, task_id):
             if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
                 raise ValueError("Выбран неизвестный режим обратной связи.")
             tests = _parse_task_tests(request, execution_mode, expected_output)
+            quiz_questions = _parse_quiz_questions(request)
             params_raw = request.POST.get("function_parameters", "[]").strip() or "[]"
             function_parameters = json.loads(params_raw)
             if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
@@ -927,6 +1062,7 @@ def edit_task(request, task_id):
         task.feedback_mode = feedback_mode
         task.save()
         _save_task_tests(task, tests, execution_mode)
+        _save_quiz_questions(task, quiz_questions)
         messages.success(request, "Задача обновлена. Статус выполнения сброшен для всех учеников.")
         return redirect("view_module", module_id=task.module_id)
     context = _task_form_context(task)

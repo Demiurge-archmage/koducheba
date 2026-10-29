@@ -17,6 +17,16 @@ def ensure_email_verified_column(apps, schema_editor):
     # The deployment uses PostgreSQL. IF NOT EXISTS makes this safe if a previous
     # failed migration attempt already committed the column.
     with schema_editor.connection.cursor() as cursor:
+        if schema_editor.connection.vendor == "sqlite":
+            # SQLite has no "ADD COLUMN IF NOT EXISTS"; check the schema instead.
+            existing = {row[1] for row in cursor.execute(f"PRAGMA table_info({table})")}
+            if column.strip('"') in existing:
+                return
+            cursor.execute(
+                f"ALTER TABLE {table} ADD COLUMN {column} "
+                "boolean NOT NULL DEFAULT 0"
+            )
+            return
         cursor.execute(
             f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} "
             "boolean DEFAULT FALSE NOT NULL"

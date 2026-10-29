@@ -131,6 +131,47 @@ class Submission(models.Model):
         return f"{self.user.username} — {self.task.title} ({self.status})"
 
 
+class QuizQuestion(models.Model):
+    """Теоретический вопрос из тестового бланка, который ученик проходит после решения задачи."""
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="quiz_questions")
+    text = models.CharField(max_length=500)
+    options = models.JSONField(default=list)  # список строк-вариантов ответа
+    correct_option = models.PositiveSmallIntegerField(default=0)  # индекс правильного варианта
+    points = models.PositiveSmallIntegerField(default=1)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return f"{self.task.title} — вопрос {self.order + 1}"
+
+
+class QuizSubmission(models.Model):
+    """Ответы ученика на тестовый бланк и заработанные баллы."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="quiz_submissions")
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="quiz_submissions")
+    answers = models.JSONField(default=dict, blank=True)  # {"<question_id>": <option_index>}
+    score = models.PositiveIntegerField(default=0)
+    max_score = models.PositiveIntegerField(default=0)
+    passed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "task"],
+                name="unique_user_task_quiz_submission",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} — бланк {self.task.title} ({self.score}/{self.max_score})"
+
+
 class UserProgress(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

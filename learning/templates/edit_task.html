@@ -138,6 +138,7 @@
         <div class="field"><label for="expected_output">Ожидаемый вывод (для режима «Программа»)</label><textarea id="expected_output" name="expected_output" rows="3">{{ form_values.expected_output|default:expected_output }}</textarea></div>
         <div class="field"><label for="test_cases_json">Тесты в JSON</label><textarea id="test_cases_json" name="test_cases_json" rows="10" spellcheck="false">{{ form_values.test_cases_json|default:test_cases_json }}</textarea><p class="muted">Программа: <code>input</code> — строка stdin. Функция: <code>args</code> — массив аргументов. Оба режима: <code>expected</code>, <code>visibility</code> (<code>public</code>/<code>hidden</code>), <code>points</code> (1–100).</p></div>
         <div class="field"><label for="feedback_mode">Обратная связь ученику</label><select id="feedback_mode" name="feedback_mode"><option value="detailed" {% if task.feedback_mode == 'detailed' %}selected{% endif %}>Подробная для открытых тестов</option><option value="summary" {% if task.feedback_mode == 'summary' %}selected{% endif %}>Только статус прохождения тестов</option></select></div>
+        <div class="field"><label for="quiz_json">Тестовый бланк после решения (необязательно)</label><textarea id="quiz_json" name="quiz_json" rows="10" spellcheck="false">{{ form_values.quiz_json|default:quiz_json }}</textarea><p class="muted">Теоретические вопросы с вариантами ответов, которые ученик проходит после успешного решения задачи. Формат: список объектов с полями <code>text</code>, <code>options</code> (2–10 вариантов), <code>correct_option</code> (номер правильного варианта с 0) и необязательным <code>points</code> (1–100). Пустое поле — бланк удалён.</p><div style="margin-top:8px;"><button type="button" class="small-button" id="fill-quiz-example">Вставить пример бланка</button></div></div>
         <div class="actions"><button class="button" type="submit">Сохранить изменения</button><a class="button secondary" href="{% url 'view_module' task.module_id %}">Отмена</a></div>
     </form></section>
 </div>
@@ -166,6 +167,11 @@
         document.getElementById('function_parameters').value = '["a", "b"]';
         document.getElementById('return_type').value = 'number';
         tests.value = functionExample; update(); tests.focus();
+    });
+    const quizField = document.getElementById('quiz_json');
+    const quizExample = '[\n  {\n    "text": "Как выглядят условные операторы в Python?",\n    "options": ["if, else, then", "if, else", "elif, elthen"],\n    "correct_option": 1,\n    "points": 1\n  }\n]';
+    document.getElementById('fill-quiz-example').addEventListener('click', () => {
+        quizField.value = quizExample; quizField.focus();
     });
     mode.addEventListener('change', update);
     update();
