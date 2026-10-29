@@ -1,9 +1,10 @@
 """Настройки пользовательского оформления (светлая/тёмная тема).
 
 Режим хранится в cookie, поэтому сервер может сразу отрисовать нужную тему и не
-полагаться только на JavaScript. Доступно три режима: светлый, тёмный и «авто»
-(следовать системной теме браузера). Значения принимаются только из белого
-списка — произвольные строки пользователя в разметку не попадают.
+полагаться только на JavaScript. Доступно два режима: светлый и тёмный; режим
+«авто» (следовать системной теме браузера) убран, по умолчанию — светлая тема.
+Значения принимаются только из белого списка — произвольные строки пользователя
+в разметку не попадают.
 """
 
 from django.utils.safestring import mark_safe
@@ -14,11 +15,11 @@ MAX_AGE = 60 * 60 * 24 * 365  # год, как у остальных несес�
 
 LIGHT = "light"
 DARK = "dark"
-AUTO = "auto"
-MODES = (LIGHT, DARK, AUTO)
-NEXT_MODE = {LIGHT: DARK, DARK: AUTO, AUTO: LIGHT}
-LABELS = {LIGHT: "Светлое", DARK: "Тёмное", AUTO: "Авто"}
-ICONS = {LIGHT: "☀️", DARK: "🌙", AUTO: "🌗"}
+MODES = (LIGHT, DARK)
+DEFAULT_MODE = LIGHT
+NEXT_MODE = {LIGHT: DARK, DARK: LIGHT}
+LABELS = {LIGHT: "Светлое", DARK: "Тёмное"}
+ICONS = {LIGHT: "☀️", DARK: "🌙"}
 
 # Скрипт в <head>: применяет сохранённый режим до первой отрисовки страницы,
 # чтобы при тёмной теме не было «вспышки» светлого оформления.
@@ -28,11 +29,13 @@ BOOTSTRAP_SCRIPT = mark_safe(
     "function c(n){var m=(\"; \"+d.cookie).match(new RegExp(\"; \"+n+\"=([^;]*)\"));"
     "return m?decodeURIComponent(m[1]):null;}"
     "var s=null;try{s=localStorage.getItem('theme');}catch(e){}"
-    "var v=['light','dark','auto'];"
-    "var mode=v.indexOf(s)>-1?s:(v.indexOf(c('%(cookie)s'))>-1?c('%(cookie)s'):'auto');"
-    "var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;"
+    "var v=['light','dark'];"
+    # Сохранённый ранее режим 'auto' больше не поддерживается — считаем его светлой темой.
+    "if(s==='auto'){s='light';try{localStorage.setItem('theme',s);}catch(e){}}"
+    "var cv=c('%(cookie)s');if(cv==='auto'){cv='light';}"
+    "var mode=v.indexOf(s)>-1?s:(v.indexOf(cv)>-1?cv:'light');"
     "d.dataset.themeMode=mode;"
-    "d.dataset.theme=mode==='dark'||(mode==='auto'&&mq&&mq.matches)?'dark':'light';"
+    "d.dataset.theme=mode==='dark'?'dark':'light';"
     "})();</script>" % {"cookie": COOKIE_NAME}
 )
 
@@ -47,38 +50,28 @@ def resolve_mode(request):
     """Определяет режим оформления для запроса.
 
     Приоритет: значение из POST (только что нажатый переключатель), затем
-    сохранённая настройка пользователя, затем cookie гостя, по умолчанию «авто».
+    сохранённая настройка пользователя, затем cookie гостя, по умолчанию
+    светлая тема. Устаревшее значение «auto» трактуется как светлая тема.
     """
+    raw = ""
     if request.method == "POST":
-        mode = normalize_mode(request.POST.get("mode"))
-        if mode:
-            return mode
+        raw = request.POST.get("mode") or ""
 
     user = getattr(request, "user", None)
-    if user is not None and user.is_authenticated:
-        mode = normalize_mode(getattr(user, USER_FIELD, ""))
-        if mode:
-            return mode
+    if not raw and user is not None and user.is_authenticated:
+        raw = getattr(user, USER_FIELD, "") or ""
 
-    return normalize_mode(request.COOKIES.get(COOKIE_NAME)) or AUTO
+    if not raw:
+        raw = request.COOKIES.get(COOKIE_NAME) or ""
 
-
-def client_prefers_dark(request):
-    """Системная тема клиента, если браузер прислал её в клиентном заголовке."""
-    return request.headers.get("Sec-CH-Prefers-Color-Scheme", "").strip().lower() == "dark"
+    if raw.strip().lower() == "auto":
+        return LIGHT
+    return normalize_mode(raw) or DEFAULT_MODE
 
 
-def resolved_theme(mode, prefers_dark=False):
-    """Значение data-theme, которое можно отрисовать на сервере.
-
-    В режиме «авто» используется подсказка из Sec-CH-Prefers-Color-Scheme; если
-    её нет, остаётся светлая тема, а JavaScript уточнит выбор до отрисовки.
-    """
-    if mode == DARK:
-        return "dark"
-    if mode == LIGHT:
-        return "light"
-    return "dark" if prefers_dark else "light"
+def resolved_theme(mode):
+    """Значение data-theme, которое можно отрисовать на сервере."""
+    return "dark" if mode == DARK else "light"
 
 
 def theme_context(request, mode=None):
@@ -86,7 +79,7 @@ def theme_context(request, mode=None):
     mode = mode or resolve_mode(request)
     return {
         "theme_mode": mode,
-        "theme_resolved": resolved_theme(mode, client_prefers_dark(request)),
+        "theme_resolved": resolved_theme(mode),
         "theme_next_mode": NEXT_MODE[mode],
         "theme_mode_label": LABELS[mode],
         "theme_icon": ICONS[mode],

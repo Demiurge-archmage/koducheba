@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Уведомления — КодУчёба{% endblock %}
 {% block content %}
-<section class="card" style="margin-bottom: 24px; background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%);">
+<section class="card hero-card" style="margin-bottom: 24px;">
     <div class="eyebrow">Центр уведомлений</div><h1 style="font-size: clamp(2rem, 4vw, 3rem);">Уведомления</h1>
     <p class="muted">Здесь отображаются приглашения в группы и ответы учеников на приглашения. Новые уведомления автоматически отмечаются прочитанными при открытии этой страницы.</p>
     {% if notifications %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="mark_all_read"><button class="button secondary" type="submit">Отметить все прочитанными</button></form>{% endif %}

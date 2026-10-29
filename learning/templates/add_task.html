@@ -3,19 +3,19 @@
 {% block head %}
 <style>
     .help-panel { margin: 0 0 22px; }
-    .help-panel details { border: 1px solid var(--border); border-radius: 12px; background: #fff; margin: 10px 0; overflow: hidden; }
-    .help-panel summary { cursor: pointer; padding: 14px 16px; font-weight: 750; color: var(--text); background: #f8fafc; }
+    .help-panel details { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin: 10px 0; overflow: hidden; }
+    .help-panel summary { cursor: pointer; padding: 14px 16px; font-weight: 750; color: var(--text); background: var(--surface-alt); }
     .help-panel details[open] summary { border-bottom: 1px solid var(--border); }
     .help-content { padding: 15px 17px; }
     .help-content p:last-child, .help-content ul:last-child { margin-bottom: 0; }
     .help-content li { margin: 5px 0; }
-    .help-content pre, .sample-json { padding: 12px; background: #101827; color: #e5edf8; border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+    .help-content pre, .sample-json { padding: 12px; background: var(--code-bg); color: var(--code-text); border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
     .field-help { margin: 6px 0 0; font-size: .91rem; color: var(--muted); }
     .inline-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 18px 0 0; font-weight: 500; }
     .inline-label input { width: auto; }
     .quick-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
-    .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; background: white; color: var(--text); cursor: pointer; font: inherit; font-size: .9rem; }
-    .small-button:hover { background: #f1f5f9; }
+    .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .9rem; }
+    .small-button:hover { background: var(--hover); }
     .field-error { color: var(--danger); font-weight: 650; }
     .required-note { font-size: .9rem; color: var(--muted); }
 </style>
@@ -23,7 +23,7 @@
 {% block content %}
 <div class="narrow">
     <a href="{% url 'view_module' module.id %}" class="muted" style="display:inline-flex; margin-bottom:20px;">← Вернуться к модулю</a>
-    <section class="card" style="background:linear-gradient(135deg,#fff 0%,#f0f2ff 100%);margin-bottom:22px;">
+    <section class="card hero-card" style="margin-bottom:22px;">
         <div class="eyebrow">Конструктор курса</div>
         <h1>Добавление задачи</h1>
         <p class="muted" style="margin-bottom:0;">Модуль: <strong>{{ module.title }}</strong></p>

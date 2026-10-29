@@ -316,7 +316,7 @@ def set_theme(request):
 
     mode = theme_lib.normalize_mode(request.POST.get("mode"))
     if not mode:
-        mode = theme_lib.AUTO
+        mode = theme_lib.DEFAULT_MODE
 
     if request.user.is_authenticated:
         if request.user.theme_mode != mode:

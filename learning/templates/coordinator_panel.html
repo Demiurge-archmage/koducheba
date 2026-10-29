@@ -10,7 +10,7 @@
   <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
     <div style="flex:1;min-width:220px;">
       <label for="user-search" style="display:block;font-weight:700;margin-bottom:6px;">Поиск по логину или имени</label>
-      <input id="user-search" type="search" name="q" value="{{ query }}" placeholder="Например, ivan или Иван Петров" style="width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:#fff;">
+      <input id="user-search" type="search" name="q" value="{{ query }}" placeholder="Например, ivan или Иван Петров" style="width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);">
     </div>
     <button class="button" type="submit">Найти</button>
     {% if query %}<a class="button secondary" href="{% url 'coordinator_panel' %}">Сбросить</a>{% endif %}

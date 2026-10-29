@@ -29,9 +29,30 @@ class ThemeFixTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(resp.cookies["ui_theme"].value, "dark")
 
-    def test_set_theme_invalid_mode_falls_back_auto(self):
+    def test_set_theme_invalid_mode_falls_back_light(self):
         resp = self.client.post(reverse("set_theme"), {"mode": "<script>alert(1)</script>"})
-        self.assertEqual(resp.cookies["ui_theme"].value, "auto")
+        self.assertEqual(resp.cookies["ui_theme"].value, "light")
+
+    def test_legacy_auto_mode_treated_as_light(self):
+        # «Авто» убран: старое значение cookie/user не должно попадать в разметку.
+        self.client.cookies["ui_theme"] = "auto"
+        page = self.client.get("/")
+        self.assertContains(page, 'data-theme="light"')
+        self.assertNotContains(page, 'data-theme="auto"')
+        self.assertNotContains(page, "theme-state")  # подпись режима «Авто» больше не выводится
+
+    def test_default_theme_is_light_and_button_alternates(self):
+        # Гость видит светлую тему; кнопка в меню появляется только у авторизованных.
+        page = self.client.get("/")
+        self.assertContains(page, 'data-theme="light"')
+        self.client.login(username="student", password="pass1234")
+        page = self.client.get("/")
+        self.assertContains(page, 'data-theme="light"')
+        self.assertContains(page, 'value="dark"')  # следующий режим — тёмный
+        self.client.cookies["ui_theme"] = "dark"
+        dark_page = self.client.get("/")
+        self.assertContains(dark_page, 'data-theme="dark"')
+        self.assertContains(dark_page, 'value="light"')  # следующий режим — светлый
 
     def test_set_theme_saves_for_user(self):
         self.client.login(username="student", password="pass1234")

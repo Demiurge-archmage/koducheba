@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='user',
             name='theme_mode',
-            field=models.CharField(blank=True, choices=[('light', 'Светлое'), ('dark', 'Тёмное'), ('auto', 'Авто (как в системе)')], default='', help_text='Оформление интерфейса. Пустое значение — светлая тема по умолчанию.', max_length=5),
+            field=models.CharField(blank=True, choices=[("light", "Светлое"), ("dark", "Тёмное")], default='', help_text='Оформление интерфейса. Пустое значение — светлая тема по умолчанию.', max_length=5),
         ),
     ]
