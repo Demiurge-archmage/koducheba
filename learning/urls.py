@@ -1,0 +1,55 @@
+from django.urls import path
+
+from . import views
+
+
+urlpatterns = [
+    path("", views.index, name="index"),
+    path("register", views.register, name="register"),
+    path("verify-email/<str:token>", views.verify_email, name="verify_email"),
+    path("verify-login", views.verify_login, name="verify_login"),
+    path("coordinator", views.coordinator_panel, name="coordinator_panel"),
+    path("login", views.login_view, name="login"),
+    path("logout", views.logout_view, name="logout"),
+    path("notifications", views.notifications, name="notifications"),
+    path("group-invitations/<int:invitation_id>/respond", views.respond_to_group_invitation, name="respond_to_group_invitation"),
+
+    path("dashboard", views.dashboard, name="dashboard"),
+    path(
+        "module/<int:module_id>",
+        views.view_module,
+        name="view_module",
+    ),
+    path(
+        "task/<int:task_id>",
+        views.task_editor,
+        name="task_editor",
+    ),
+
+    path("check_code", views.check_code, name="check_code"),
+    path("submissions/<int:submission_id>", views.submission_status, name="submission_status"),
+    path("save_code", views.save_code, name="save_code"),
+
+    path(
+        "create_module",
+        views.create_module,
+        name="create_module",
+    ),
+    path(
+        "add_task/<int:module_id>",
+        views.add_task,
+        name="add_task",
+    ),
+    path("upload_json", views.upload_json, name="upload_json"),
+    path("groups", views.study_groups, name="study_groups"),
+    path("groups/<int:group_id>", views.study_group_detail, name="study_group_detail"),
+    path("groups/<int:group_id>/students/search", views.search_students_for_group, name="search_students_for_group"),
+    path("groups/<int:group_id>/students/add", views.add_student_to_group, name="add_student_to_group"),
+    path("groups/<int:group_id>/students/<int:user_id>/remove", views.remove_student_from_group, name="remove_student_from_group"),
+    path("groups/<int:group_id>/delete", views.delete_study_group, name="delete_study_group"),
+    path("module/<int:module_id>/edit", views.edit_module, name="edit_module"),
+    path("module/<int:module_id>/delete", views.delete_module, name="delete_module"),
+    path("task/<int:task_id>/edit", views.edit_task, name="edit_task"),
+    path("task/<int:task_id>/delete", views.delete_task, name="delete_task"),
+]
+

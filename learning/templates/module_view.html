@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}{{ module.title }} — КодУчёба{% endblock %}
+
+{% block content %}
+<div class="section-heading">
+    <div>
+        <a href="{% url 'dashboard' %}" class="muted">← Все модули</a>
+        <div class="eyebrow" style="margin-top: 18px;">Учебный модуль</div>
+        <h1 style="font-size: clamp(2rem, 4vw, 2.7rem);">{{ module.title }}</h1>
+        {% if module.description %}
+            <div class="muted prose">{{ module.description|linebreaks }}</div>
+        {% else %}
+            <p class="muted">У этого модуля пока нет описания.</p>
+        {% endif %}
+    </div>
+    {% if user.is_superuser or module.created_by_id == user.id %}
+        <div class="actions" style="margin-top: 0;">
+            <a class="button" href="{% url 'add_task' module.id %}">+ Добавить задачу</a>
+            <a class="button secondary" href="{% url 'edit_module' module.id %}">Редактировать модуль</a>
+            <form method="post" action="{% url 'delete_module' module.id %}" onsubmit="return confirm('Удалить модуль вместе со всеми задачами и прогрессом учеников? Это действие нельзя отменить.');">
+                {% csrf_token %}
+                <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить модуль</button>
+            </form>
+        </div>
+    {% endif %}
+</div>
+
+<section class="card" style="margin-bottom: 20px;">
+    <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
+        <strong>Прогресс модуля</strong>
+        <span>{{ progress.completed }} из {{ progress.total }} задач · {{ progress.percent }}%</span>
+    </div>
+    <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}" style="height: 10px; border-radius: 999px; background: #e9edf5; overflow: hidden;">
+        <div style="height: 100%; width: {{ progress.percent }}%; max-width: 100%; background: var(--primary); border-radius: inherit; transition: width .25s ease;"></div>
+    </div>
+    <p class="muted" style="font-size: .88rem; margin: 8px 0 0;">Задача засчитывается после успешного прохождения всех настроенных тестов.</p>
+</section>
+
+<section class="card">
+    <div class="section-heading">
+        <div>
+            <h2>Задачи модуля</h2>
+            <p class="muted">Выберите задачу, чтобы прочитать условие и открыть редактор кода.</p>
+        </div>
+        <span class="status pending">{{ tasks|length }} задач</span>
+    </div>
+
+    {% for task in tasks %}
+        <article class="task-row">
+            <div>
+                <h3><a href="{% url 'task_editor' task.id %}">{{ forloop.counter }}. {{ task.title }}</a></h3>
+                <p class="muted" style="margin-bottom: 8px;">{{ task.description|truncatechars:180 }}</p>
+                {% if task.id in completed_task_ids %}
+                    <span class="status done">✓ Выполнено</span>
+                {% else %}
+                    <span class="status pending">Не выполнено</span>
+                {% endif %}
+            </div>
+            <div class="actions" style="margin-top: 0;">
+                <a class="button secondary" href="{% url 'task_editor' task.id %}">Открыть задачу →</a>
+                {% if user.is_superuser or module.created_by_id == user.id %}
+                    <a class="button secondary" href="{% url 'edit_task' task.id %}">Редактировать</a>
+                    <form method="post" action="{% url 'delete_task' task.id %}" onsubmit="return confirm('Удалить задачу и прогресс учеников по ней?');">
+                        {% csrf_token %}
+                        <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить</button>
+                    </form>
+                {% endif %}
+            </div>
+        </article>
+    {% empty %}
+        <div style="padding: 24px 0; text-align: center;">
+            <h3>В этом модуле пока нет задач</h3>
+            <p class="muted">Когда задачи появятся, они будут отображаться здесь.</p>
+            {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}
+                <a class="button" href="{% url 'add_task' module.id %}">Добавить первую задачу</a>
+            {% endif %}
+        </div>
+    {% endfor %}
+</section>
+{% endblock %}

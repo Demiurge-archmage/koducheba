@@ -1,0 +1,35 @@
+{% with module=module %}
+
+<article class="card" style="margin-bottom: 16px;">
+    <div class="task-row">
+        <div style="flex: 1; min-width: 0;">
+            <div class="eyebrow">Модуль {{ forloop.counter }}</div>
+            <h3 style="font-size: 1.3rem; margin-top: 8px;">
+                <a href="{% url 'view_module' module.id %}">{{ module.title }}</a>
+            </h3>
+            <p class="muted prose" style="margin-bottom: 8px;">{{ module.description|default:"Описание пока не добавлено."|linebreaksbr }}</p>
+            <p class="muted" style="font-size: .88rem; margin-bottom: 14px;">Автор: {% if module.created_by %}{{ module.created_by.full_name|default:module.created_by.username }}{% else %}не указан (старый модуль){% endif %}</p>
+            {% with progress=module.progress %}
+            <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .92rem; margin-bottom: 8px;">
+                <span class="muted">Выполнено {{ progress.completed }} из {{ progress.total }} задач</span>
+                <strong>{{ progress.percent|floatformat:0 }}%</strong>
+            </div>
+            <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent|floatformat:0 }}" style="height: 8px; border-radius: 999px; background: #e9edf5; overflow: hidden;">
+                <div style="height: 100%; width: {{ progress.percent }}%; max-width: 100%; background: var(--primary); border-radius: inherit;"></div>
+            </div>
+            {% endwith %}
+        </div>
+        <div class="actions" style="margin-top: 0;">
+            <a class="button secondary" href="{% url 'view_module' module.id %}">Открыть модуль <span aria-hidden="true">→</span></a>
+            {% if user.is_superuser or module.created_by_id == user.id %}
+                <a class="button secondary" href="{% url 'edit_module' module.id %}">Редактировать</a>
+                <form method="post" action="{% url 'delete_module' module.id %}" onsubmit="return confirm('Удалить модуль вместе со всеми задачами и прогрессом учеников? Это действие нельзя отменить.');">
+                    {% csrf_token %}
+                    <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</article>
+
+{% endwith %}

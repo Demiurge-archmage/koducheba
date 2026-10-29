@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+
+{% block title %}{{ task.title }} — КодУчёба{% endblock %}
+
+{% block head %}
+<style>
+    .execution-help { margin-top: 18px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .execution-help summary { cursor: pointer; padding: 13px 16px; font-weight: 750; background: #f8fafc; }
+    .execution-help .help-body { padding: 14px 16px; }
+    .execution-help pre { padding: 12px; background: #101827; color: #e5edf8; border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+    .execution-help li { margin: 5px 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 22px;">
+    <a href="javascript:history.back()" class="muted">← Назад</a>
+    <div class="eyebrow" style="margin-top: 16px;">Практическое задание</div>
+    <h1 style="font-size: clamp(2rem, 4vw, 2.65rem);">{{ task.title }}</h1>
+</div>
+
+<div class="stack">
+    <section class="card">
+        <h2>Условие</h2>
+        <div class="prose">{{ task.description|linebreaks }}</div>
+        {% if task.examples %}
+            <h3 style="margin-top: 22px;">Примеры</h3>
+            <pre>{{ task.examples }}</pre>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <div class="section-heading">
+            <div>
+                <h2>Редактор кода</h2>
+                <p class="muted" style="margin: 0;">{% if task.execution_mode == 'function' %}Реализуйте функцию <code>{{ task.function_name }}({% for param in task.function_parameters %}{% if not forloop.first %}, {% endif %}{{ param }}{% endfor %})</code> и верните результат типа <code>{{ task.return_type }}</code>.{% else %}Напишите программу, которая выводит ожидаемый результат.{% endif %}</p>
+            </div>
+            <span id="editor-status" class="status pending" role="status">Готово к работе</span>
+        </div>
+
+        <form id="code-form" autocomplete="off">
+            {% csrf_token %}
+            {% if task.allowed_languages|length > 1 %}<div class="field"><label for="language">Язык программирования</label><select id="language" name="language">{% for lang in task.allowed_languages %}<option value="{{ lang }}">{% if lang == 'python' %}Python{% elif lang == 'javascript' %}JavaScript{% elif lang == 'csharp' %}C#{% elif lang == 'java' %}Java{% elif lang == 'cpp' %}C++{% else %}{{ lang }}{% endif %}</option>{% endfor %}</select></div>{% else %}<input type="hidden" id="language" name="language" value="{{ task.allowed_languages.0|default:'python' }}">{% endif %}
+            <label for="code">Ваш код</label>
+            <textarea id="code" class="code-editor" name="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="{% if task.execution_mode == 'function' %}# Определите функцию {{ task.function_name }}...{% else %}# Напишите решение здесь...{% endif %}">{{ saved_code }}</textarea>
+            <div class="actions">
+                <button id="check-button" class="button" type="button">▶ Проверить решение</button>
+                <button id="save-button" class="button secondary" type="button">Сохранить код</button>
+            </div>
+        </form>
+        {% if task.execution_mode == 'program' %}
+        <details class="execution-help" open>
+            <summary>Как проверяется режим «Программа»?</summary>
+            <div class="help-body">
+                <p>Проверяется <strong>вся программа целиком</strong>, а не отдельная функция. Для каждого теста система запускает твой код заново, передаёт тестовый текст в стандартный ввод и собирает всё, что программа печатает в стандартный вывод.</p>
+                <ol>
+                    <li><strong>Прочитай входные данные.</strong> В Python используй <code>input()</code>; в JavaScript можно прочитать весь ввод через <code>fs.readFileSync(0, 'utf8')</code>.</li>
+                    <li><strong>Выведи ответ.</strong> В Python подойдёт <code>print(...)</code>; в JavaScript — <code>console.log(...)</code> или <code>process.stdout.write(...)</code>.</li>
+                    <li><strong>Сравнивается именно вывод.</strong> Возвращаемое значение само по себе не проверяется. Пробелы и переводы строк по краям вывода игнорируются; лишний текст внутри вывода может привести к ошибке.</li>
+                </ol>
+                <p><strong>Пример теста:</strong></p>
+                <pre>{
+  "input": "2 3",
+  "expected": "5",
+  "visibility": "public",
+  "points": 1
+}</pre>
+                <p>Программа получает текст <code>2 3</code> и должна напечатать <code>5</code>. Пример на Python:</p>
+                <pre>a, b = map(int, input().split())
+print(a + b)</pre>
+                <p>Тот же принцип на JavaScript:</p>
+                <pre>const fs = require('fs');
+const [a, b] = fs.readFileSync(0, 'utf8').trim().split(/\s+/).map(Number);
+console.log(a + b);</pre>
+                <p><strong>Примеры для остальных языков:</strong></p>
+                <details><summary>C#</summary><pre>using System;
+var parts = Console.ReadLine()!.Split();
+int a = int.Parse(parts[0]);
+int b = int.Parse(parts[1]);
+Console.WriteLine(a + b);</pre></details>
+                <details><summary>Java</summary><pre>import java.util.Scanner;
+public class Main {
+  public static void main(String[] args) {
+    Scanner sc = new Scanner(System.in);
+    int a = sc.nextInt();
+    int b = sc.nextInt();
+    System.out.println(a + b);
+  }
+}</pre></details>
+                <details><summary>C++</summary><pre>#include <iostream>
+int main() {
+  int a, b;
+  std::cin >> a >> b;
+  std::cout << a + b << '\n';
+  return 0;
+}</pre></details>
+                <p>Если ввод не нужен, укажи <code>"input": ""</code>. Не добавляй отладочные сообщения в вывод: они тоже участвуют в сравнении. Каждый тест запускает программу отдельно; время выполнения самой программы — до 2 секунд. Компиляция выполняется до запуска тестов.</p>
+            </div>
+        </details>
+        {% else %}
+        <details class="execution-help">
+            <summary>Как проверяется режим «Функция»?</summary>
+            <div class="help-body"><p>Система вызывает функцию <code>{{ task.function_name }}</code> с аргументами из <code>args</code> каждого теста и сравнивает <strong>возвращаемое значение</strong> с <code>expected</code>. Просто напечатать ответ недостаточно — функция должна вернуть его через <code>return</code>.</p>
+                <p><strong>Особенности компилируемых языков:</strong> в Java метод должен находиться в классе <code>Solution</code>; в C# — в классе с методом нужного имени; в C++ функция должна быть объявлена на верхнем уровне. Для C++ типы аргументов выводятся из первого теста, поэтому первый тест должен показывать обычные типы аргументов (для массивов — непустой массив с нужным типом элементов). Параметры должны соответствовать одной и той же сигнатуре во всех тестах.</p>
+                <details><summary>Пример функции для C#</summary><pre>public class Solution {
+  public static int add_numbers(int a, int b) => a + b;
+}</pre></details>
+                <details><summary>Пример функции для Java</summary><pre>public class Solution {
+  public static int add_numbers(int a, int b) { return a + b; }
+}</pre></details>
+                <details><summary>Пример функции для C++</summary><pre>int add_numbers(long long a, long long b) { return a + b; }</pre></details>
+            </div>
+        </details>
+        {% endif %}
+        <p class="muted" style="font-size: .88rem; margin: 14px 0 0;">Проверка выполняется в отдельной изолированной среде. Результаты могут появиться через несколько секунд.</p>
+    </section>
+
+    <section id="results-section" class="card" hidden aria-live="polite">
+        <h2 id="results-title">Результат проверки</h2>
+        <p id="results-summary" class="muted"></p>
+        <div id="results-list"></div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ task.id|json_script:"task-id" }}
+<script>
+(() => {
+    "use strict";
+
+    const taskId = JSON.parse(document.getElementById("task-id").textContent);
+    const form = document.getElementById("code-form");
+    const codeInput = document.getElementById("code");
+    const csrfToken = form.querySelector("[name=csrfmiddlewaretoken]").value;
+    const checkButton = document.getElementById("check-button");
+    const saveButton = document.getElementById("save-button");
+    const editorStatus = document.getElementById("editor-status");
+    const resultsSection = document.getElementById("results-section");
+    const resultsTitle = document.getElementById("results-title");
+    const resultsSummary = document.getElementById("results-summary");
+    const resultsList = document.getElementById("results-list");
+
+    const setStatus = (text, state = "pending") => {
+        editorStatus.textContent = text;
+        editorStatus.className = "status " + state;
+    };
+
+    const sendJson = async (url, payload) => {
+        const response = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": csrfToken,
+                "Accept": "application/json"
+            },
+            body: JSON.stringify(payload)
+        });
+
+        let data;
+        try {
+            data = await response.json();
+        } catch (_) {
+            throw new Error("Сервер вернул ответ, который не удалось прочитать.");
+        }
+        if (!response.ok) {
+            throw new Error(data.error || "Ошибка запроса (" + response.status + ").");
+        }
+        return data;
+    };
+
+    saveButton.addEventListener("click", async () => {
+        saveButton.disabled = true;
+        setStatus("Сохранение…");
+        try {
+            await sendJson("{% url 'save_code' %}", {
+                task_id: taskId,
+                code: codeInput.value
+            });
+            setStatus("Код сохранён", "done");
+        } catch (error) {
+            setStatus("Не удалось сохранить", "pending");
+            window.alert(error.message);
+        } finally {
+            saveButton.disabled = false;
+        }
+    });
+
+    const languageInput = document.getElementById("language");
+
+    const renderResults = data => {
+        const results = Array.isArray(data.results) ? data.results : [];
+        const passedCount = results.filter(item => item.passed).length;
+        resultsTitle.textContent = data.all_passed ? "Все проверки пройдены" : "Есть ошибки";
+        resultsSummary.textContent = "Баллы: " + (data.score ?? passedCount) + " из " + (data.max_score ?? results.length) + ". Успешно: " + passedCount + " из " + results.length + ".";
+        setStatus(data.all_passed ? "Решение принято" : "Нужно исправить", data.all_passed ? "done" : "pending");
+        resultsList.replaceChildren();
+        results.forEach(item => {
+            const card = document.createElement("article");
+            card.className = "result-card " + (item.passed ? "pass" : "fail");
+            const heading = document.createElement("h3");
+            heading.textContent = "Тест " + item.test_number + (item.passed ? " — пройден" : " — не пройден");
+            card.appendChild(heading);
+            if (item.visibility === "hidden") {
+                const hiddenNote = document.createElement("p");
+                hiddenNote.className = "muted";
+                hiddenNote.textContent = "Скрытый тест: подробности недоступны.";
+                card.appendChild(hiddenNote);
+            } else if (Object.prototype.hasOwnProperty.call(item, "expected")) {
+                const expectedLabel = document.createElement("strong");
+                expectedLabel.textContent = "Ожидаемый результат";
+                card.appendChild(expectedLabel);
+                const expected = document.createElement("pre");
+                expected.textContent = item.expected == null ? "null" : (typeof item.expected === "string" ? item.expected : JSON.stringify(item.expected));
+                card.appendChild(expected);
+                const outputLabel = document.createElement("strong");
+                outputLabel.textContent = "Фактический результат";
+                card.appendChild(outputLabel);
+                const output = document.createElement("pre");
+                output.textContent = item.output == null ? "null" : (typeof item.output === "string" ? item.output : JSON.stringify(item.output));
+                card.appendChild(output);
+            }
+            resultsList.appendChild(card);
+        });
+        if (data.all_passed && data.new_completion) resultsSummary.textContent += " Задача отмечена как выполненная.";
+    };
+
+    const pollSubmission = async submissionId => {
+        const url = "{% url 'submission_status' 0 %}".replace("/0", "/" + submissionId);
+        const deadline = Date.now() + 240000;
+        while (Date.now() < deadline) {
+            await new Promise(resolve => window.setTimeout(resolve, 1000));
+            const response = await fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Не удалось получить результат проверки.");
+            if (data.status === "completed") return data;
+            if (data.status === "failed") throw new Error(data.error || "Исполнитель не смог проверить решение.");
+            setStatus(data.status === "running" ? "Выполняется…" : "В очереди…");
+        }
+        throw new Error("Проверка занимает слишком много времени. Обновите страницу немного позже.");
+    };
+
+    checkButton.addEventListener("click", async () => {
+        checkButton.disabled = true;
+        saveButton.disabled = true;
+        setStatus("Отправка в очередь…");
+        resultsSection.hidden = false;
+        resultsTitle.textContent = "Результат проверки";
+        resultsSummary.textContent = "Решение поставлено в очередь…";
+        resultsList.replaceChildren();
+        try {
+            const queued = await sendJson("{% url 'check_code' %}", {
+                task_id: taskId,
+                code: codeInput.value,
+                language: languageInput.value
+            });
+            const data = await pollSubmission(queued.submission_id);
+            renderResults(data);
+        } catch (error) {
+            setStatus("Ошибка проверки", "pending");
+            resultsTitle.textContent = "Не удалось проверить решение";
+            resultsSummary.textContent = error.message;
+        } finally {
+            checkButton.disabled = false;
+            saveButton.disabled = false;
+        }
+    });
+
+    // Удобное поведение редактора: Tab вставляет четыре пробела.
+    codeInput.addEventListener("keydown", event => {
+        if (event.key === "Tab") {
+            event.preventDefault();
+            const start = codeInput.selectionStart;
+            const end = codeInput.selectionEnd;
+            codeInput.setRangeText("    ", start, end, "end");
+        }
+    });
+})();
+</script>
+{% endblock %}

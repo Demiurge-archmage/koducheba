@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Уведомления — КодУчёба{% endblock %}
+{% block content %}
+<section class="card" style="margin-bottom: 24px; background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%);">
+    <div class="eyebrow">Центр уведомлений</div><h1 style="font-size: clamp(2rem, 4vw, 3rem);">Уведомления</h1>
+    <p class="muted">Здесь отображаются приглашения в группы и ответы учеников на приглашения. Новые уведомления автоматически отмечаются прочитанными при открытии этой страницы.</p>
+    {% if notifications %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="mark_all_read"><button class="button secondary" type="submit">Отметить все прочитанными</button></form>{% endif %}
+</section>
+{% for notification in notifications %}
+<article class="card" style="margin-bottom: 14px;">
+    <div class="eyebrow">{% if notification.notification_type == 'group_invitation' %}Приглашение в группу{% else %}Ответ на приглашение{% endif %} · {{ notification.created_at|date:"d.m.Y H:i" }}{% if not notification.is_read %} · <span class="status pending">Новое</span>{% endif %}</div>
+    <p style="margin-top: 10px;">{{ notification.message }}</p>
+    {% if notification.notification_type == 'group_invitation' and notification.invitation and notification.invitation.status == 'pending' %}
+    <div class="actions">
+        <form method="post" action="{% url 'respond_to_group_invitation' notification.invitation_id %}">{% csrf_token %}<input type="hidden" name="response" value="accept"><button class="button" type="submit">Принять приглашение</button></form>
+        <form method="post" action="{% url 'respond_to_group_invitation' notification.invitation_id %}">{% csrf_token %}<input type="hidden" name="response" value="reject"><button class="button secondary" type="submit">Отклонить</button></form>
+    </div>
+    {% elif notification.notification_type == 'group_invitation' and notification.invitation %}
+    <p class="muted">Статус: {% if notification.invitation.status == 'accepted' %}принято{% elif notification.invitation.status == 'rejected' %}отклонено{% else %}ожидает ответа{% endif %}</p>
+    {% endif %}
+</article>
+{% empty %}
+<section class="card"><p class="muted">Пока нет уведомлений.</p></section>
+{% endfor %}
+{% endblock %}

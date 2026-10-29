@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Главная — КодУчёба{% endblock %}
+
+{% block content %}
+<section class="card" style="padding: clamp(28px, 7vw, 76px); background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%);">
+    <div class="eyebrow">Практика программирования</div>
+    <h1>Учитесь программировать, решая задачи</h1>
+    <p class="muted" style="max-width: 680px; font-size: 1.15rem;">
+        Изучайте материал по модулям, пишите код на Python, JavaScript, C#, Java и C++, проверяйте решения и отслеживайте свой прогресс.
+    </p>
+    <div class="actions">
+        {% if user.is_authenticated %}
+            <a class="button" href="{% url 'dashboard' %}">Перейти к обучению <span aria-hidden="true">→</span></a>
+        {% else %}
+            <a class="button" href="{% url 'register' %}">Начать обучение <span aria-hidden="true">→</span></a>
+            <a class="button secondary" href="{% url 'login' %}">У меня уже есть аккаунт</a>
+        {% endif %}
+    </div>
+</section>
+
+<section style="margin-top: 34px;">
+    <div class="section-heading">
+        <div>
+            <div class="eyebrow">Как это работает</div>
+            <h2 style="margin-top: 8px;">От первого шага до готового решения</h2>
+        </div>
+    </div>
+    <div class="grid">
+        <article class="card">
+            <div class="eyebrow">01</div>
+            <h3 style="margin-top: 10px;">Изучайте модули</h3>
+            <p class="muted" style="margin-bottom: 0;">Материалы и задачи собраны в последовательные учебные модули.</p>
+        </article>
+        <article class="card">
+            <div class="eyebrow">02</div>
+            <h3 style="margin-top: 10px;">Пишите код на разных языках</h3>
+            <p class="muted" style="margin-bottom: 0;">Решайте задачи на Python, JavaScript, C#, Java и C++ прямо в браузере.</p>
+        </article>
+        <article class="card">
+            <div class="eyebrow">03</div>
+            <h3 style="margin-top: 10px;">Следите за прогрессом</h3>
+            <p class="muted" style="margin-bottom: 0;">После успешного прохождения проверки задача отмечается выполненной.</p>
+        </article>
+    </div>
+</section>
+{% endblock %}

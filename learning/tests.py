@@ -1,0 +1,332 @@
+import json
+from unittest.mock import patch
+
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from .models import Module, StudyGroup, Submission, Task, TestCase as TaskTestCase, User, UserProgress, GroupInvitation, SiteNotification
+from .tasks import execute_submission
+
+
+class SubmissionViewsTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.student = User.objects.create_user(username="student", password="safe-password-123", full_name="Student")
+        self.module = Module.objects.create(title="Python", created_by=self.teacher)
+        self.group = StudyGroup.objects.create(name="Test group", teacher=self.teacher)
+        self.group.students.add(self.student)
+        self.module.groups.add(self.group)
+        self.task = Task.objects.create(
+            title="Add", description="Return sum", module=self.module,
+            execution_mode=Task.EXECUTION_FUNCTION, function_name="add",
+            allowed_languages=["python", "javascript"],
+        )
+        TaskTestCase.objects.create(task=self.task, input_data=[2, 3], expected_value=5, visibility="public", order=0)
+        TaskTestCase.objects.create(task=self.task, input_data=[-1, 1], expected_value=0, visibility="hidden", order=1)
+
+    def test_submission_is_queued_and_not_executed_in_web_process(self):
+        self.client.force_login(self.student)
+        with patch("learning.views.execute_submission.delay") as enqueue:
+            response = self.client.post(
+                reverse("check_code"),
+                data=json.dumps({"task_id": self.task.pk, "language": "python", "code": "def add(a, b): return a + b"}),
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 202)
+        submission = Submission.objects.get()
+        enqueue.assert_called_once_with(submission.pk)
+        self.assertEqual(response.json()["status"], Submission.STATUS_QUEUED)
+
+    def test_rejects_disallowed_language(self):
+        self.task.allowed_languages = ["python"]
+        self.task.save(update_fields=["allowed_languages"])
+        self.client.force_login(self.student)
+        response = self.client.post(
+            reverse("check_code"),
+            data=json.dumps({"task_id": self.task.pk, "language": "javascript", "code": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Submission.objects.exists())
+
+    def test_student_cannot_read_other_users_submission(self):
+        submission = Submission.objects.create(user=self.teacher, task=self.task, code="pass")
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("submission_status", args=[submission.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_teacher_task_forms_render(self):
+        self.client.force_login(self.teacher)
+        add_response = self.client.get(reverse("add_task", args=[self.module.pk]))
+        edit_response = self.client.get(reverse("edit_task", args=[self.task.pk]))
+        self.assertEqual(add_response.status_code, 200)
+        self.assertEqual(edit_response.status_code, 200)
+
+    def test_student_editor_renders_language_selector_and_function_signature(self):
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("task_editor", args=[self.task.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "add")
+        self.assertContains(response, "JavaScript")
+
+    def test_teacher_can_create_function_task_with_hidden_tests(self):
+        self.client.force_login(self.teacher)
+        response = self.client.post(reverse("add_task", args=[self.module.pk]), {
+            "title": "Subtract", "description": "Return a difference", "examples": "",
+            "execution_mode": "function", "function_name": "subtract",
+            "function_parameters": '["a", "b"]', "return_type": "number",
+            "allowed_languages": ["python", "javascript"], "feedback_mode": "detailed",
+            "test_cases_json": json.dumps([
+                {"args": [5, 2], "expected": 3, "visibility": "public", "points": 1},
+                {"args": [0, 5], "expected": -5, "visibility": "hidden", "points": 2},
+            ]),
+        })
+        self.assertEqual(response.status_code, 302)
+        created = Task.objects.get(title="Subtract")
+        self.assertEqual(created.execution_mode, Task.EXECUTION_FUNCTION)
+        self.assertEqual(created.function_parameters, ["a", "b"])
+        self.assertEqual(created.cases.count(), 2)
+        self.assertEqual(created.cases.filter(visibility="hidden").get().points, 2)
+
+
+class SubmissionTaskTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.student = User.objects.create_user(username="student", password="safe-password-123", full_name="Student")
+        self.module = Module.objects.create(title="Python", created_by=self.teacher)
+        self.group = StudyGroup.objects.create(name="Test group", teacher=self.teacher)
+        self.group.students.add(self.student)
+        self.module.groups.add(self.group)
+        self.task = Task.objects.create(
+            title="Add", description="Return sum", module=self.module,
+            execution_mode=Task.EXECUTION_FUNCTION, function_name="add",
+            allowed_languages=["python"], feedback_mode=Task.FEEDBACK_DETAILED,
+        )
+        TaskTestCase.objects.create(task=self.task, input_data=[2, 3], expected_value=5, visibility="public", points=2, order=0)
+        TaskTestCase.objects.create(task=self.task, input_data=[-1, 1], expected_value=0, visibility="hidden", points=3, order=1)
+        self.submission = Submission.objects.create(user=self.student, task=self.task, language="python", code="def add(a, b): return a+b")
+
+    @override_settings(RUNNER_TOKEN="unit-test-token")
+    @patch("learning.tasks.execute_in_runner")
+    def test_worker_sanitizes_hidden_tests_and_updates_progress(self, runner):
+        runner.return_value = [
+            {"passed": True, "expected": 5, "output": 5},
+            {"passed": True, "expected": 0, "output": 0},
+        ]
+        execute_submission.run(self.submission.pk)
+        self.submission.refresh_from_db()
+        self.assertEqual(self.submission.status, Submission.STATUS_COMPLETED)
+        self.assertEqual(self.submission.score, 5)
+        self.assertIn("expected", self.submission.results[0])
+        self.assertNotIn("expected", self.submission.results[1])
+        self.assertTrue(UserProgress.objects.get(user=self.student, task=self.task).completed)
+
+    @override_settings(RUNNER_TOKEN="unit-test-token")
+    @patch("learning.tasks.execute_in_runner")
+    def test_failed_hidden_test_does_not_reveal_expected_output(self, runner):
+        runner.return_value = [
+            {"passed": True, "expected": 5, "output": 5},
+            {"passed": False, "expected": 0, "output": 42},
+        ]
+        execute_submission.run(self.submission.pk)
+        self.submission.refresh_from_db()
+        self.assertFalse(self.submission.results[1]["passed"])
+        self.assertNotIn("expected", self.submission.results[1])
+        self.assertFalse(UserProgress.objects.get(user=self.student, task=self.task).completed)
+
+
+class TeacherCoordinatorTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="coordinator-admin", password="safe-password-123", email="admin2@example.test", full_name="Admin"
+        )
+        self.coordinator = User.objects.create_user(
+            username="coordinator", password="safe-password-123", full_name="Coordinator", is_teacher_coordinator=True
+        )
+        self.teacher = User.objects.create_user(
+            username="regular-teacher", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
+
+    def test_coordinator_can_access_user_management_panel(self):
+        self.client.force_login(self.coordinator)
+        response = self.client.get(reverse("coordinator_panel"))
+        self.assertEqual(response.status_code, 200)
+
+        self.client.force_login(self.teacher)
+        response = self.client.get(reverse("coordinator_panel"))
+        self.assertEqual(response.status_code, 302)
+
+    def test_coordinator_cannot_access_django_admin(self):
+        self.client.force_login(self.coordinator)
+        response = self.client.get("/admin/")
+        self.assertNotEqual(response.status_code, 200)
+
+
+class GroupContentAccessTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(username="content-teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.student_a = User.objects.create_user(username="group-a-student", password="safe-password-123", full_name="Student A")
+        self.student_b = User.objects.create_user(username="group-b-student", password="safe-password-123", full_name="Student B")
+        self.group_a = StudyGroup.objects.create(name="Group A", teacher=self.teacher)
+        self.group_b = StudyGroup.objects.create(name="Group B", teacher=self.teacher)
+        self.group_a.students.add(self.student_a)
+        self.group_b.students.add(self.student_b)
+        self.module = Module.objects.create(title="Assigned module", created_by=self.teacher)
+        self.module.groups.add(self.group_a)
+        self.task_in_module = Task.objects.create(title="Inherited task", description="Task", module=self.module, allowed_languages=["python"])
+        self.task_override = Task.objects.create(title="Only group B", description="Task", module=self.module, allowed_languages=["python"])
+        self.task_override.groups.add(self.group_b)
+        self.unassigned_module = Module.objects.create(title="Private module", created_by=self.teacher)
+        self.unassigned_task = Task.objects.create(title="Private task", description="Task", module=self.unassigned_module, allowed_languages=["python"])
+
+    def test_student_sees_only_assigned_modules_and_tasks(self):
+        self.client.force_login(self.student_a)
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Assigned module")
+        self.assertNotContains(response, "Private module")
+        self.assertEqual(self.client.get(reverse("task_editor", args=[self.task_in_module.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("task_editor", args=[self.task_override.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("task_editor", args=[self.unassigned_task.pk])).status_code, 404)
+
+    def test_task_assigned_to_another_group_is_not_exposed_by_module_assignment(self):
+        self.client.force_login(self.student_b)
+        response = self.client.get(reverse("view_module", args=[self.module.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Only group B")
+        self.assertNotContains(response, "Inherited task")
+        self.client.force_login(self.student_a)
+        response = self.client.get(reverse("view_module", args=[self.module.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Inherited task")
+        self.assertNotContains(response, "Only group B")
+
+
+class MultiLanguageTaskTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(username="teacher-langs", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.student = User.objects.create_user(username="student-langs", password="safe-password-123", full_name="Student")
+        self.module = Module.objects.create(title="Languages", created_by=self.teacher)
+        self.group = StudyGroup.objects.create(name="Languages group", teacher=self.teacher)
+        self.group.students.add(self.student)
+        self.module.groups.add(self.group)
+        self.task = Task.objects.create(
+            title="Read two numbers", description="Add two numbers", module=self.module,
+            execution_mode=Task.EXECUTION_PROGRAM, allowed_languages=["python", "javascript", "csharp", "java", "cpp"],
+        )
+        TaskTestCase.objects.create(task=self.task, input_data="2 3", expected_value="5", visibility="public", order=0)
+
+    def test_all_languages_are_available_in_student_editor(self):
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("task_editor", args=[self.task.pk]))
+        self.assertEqual(response.status_code, 200)
+        for label in ("Python", "JavaScript", "C#", "Java", "C++"):
+            self.assertContains(response, label)
+
+    def test_teacher_can_save_new_languages(self):
+        self.client.force_login(self.teacher)
+        response = self.client.post(reverse("edit_task", args=[self.task.pk]), {
+            "title": "Read two numbers", "description": "Add two numbers", "examples": "",
+            "execution_mode": "program", "allowed_languages": ["csharp", "java", "cpp"],
+            "feedback_mode": "detailed", "return_type": "any", "function_parameters": "[]",
+            "test_cases_json": json.dumps([{"input": "2 3", "expected": "5", "visibility": "public", "points": 1}]),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.allowed_languages, ["csharp", "java", "cpp"])
+
+    def test_code_check_accepts_cpp_for_task(self):
+        self.client.force_login(self.student)
+        with patch("learning.views.execute_submission.delay") as enqueue:
+            response = self.client.post(
+                reverse("check_code"),
+                data=json.dumps({"task_id": self.task.pk, "language": "cpp", "code": "#include <iostream>\nint main(){int a,b; std::cin>>a>>b; std::cout<<a+b;}"}),
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 202)
+        enqueue.assert_called_once()
+
+
+class GroupInvitationWorkflowTests(TestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(username="teacher_inv", password="safe-password-123", full_name="Teacher One", is_teacher=True)
+        self.teacher_two = User.objects.create_user(username="teacher_two", password="safe-password-123", full_name="Teacher Two", is_teacher=True)
+        self.student = User.objects.create_user(username="student_inv", password="safe-password-123", full_name="Student One")
+        self.group = StudyGroup.objects.create(name="Group A", teacher=self.teacher)
+        self.group_two = StudyGroup.objects.create(name="Group B", teacher=self.teacher_two)
+
+    def test_inviting_student_does_not_add_membership_until_accepted(self):
+        self.client.force_login(self.teacher)
+        response = self.client.post(reverse("add_student_to_group", args=[self.group.pk]), {"user_id": self.student.pk})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(self.group.students.filter(pk=self.student.pk).exists())
+        invitation = GroupInvitation.objects.get(group=self.group, student=self.student)
+        self.assertEqual(invitation.status, GroupInvitation.STATUS_PENDING)
+        self.assertTrue(SiteNotification.objects.filter(recipient=self.student, invitation=invitation, notification_type=SiteNotification.TYPE_GROUP_INVITATION).exists())
+
+    def test_student_can_accept_invitations_to_multiple_teachers_groups(self):
+        for group, teacher in ((self.group, self.teacher), (self.group_two, self.teacher_two)):
+            invitation = GroupInvitation.objects.create(group=group, student=self.student, invited_by=teacher)
+            SiteNotification.objects.create(recipient=self.student, actor=teacher, group=group, invitation=invitation, notification_type=SiteNotification.TYPE_GROUP_INVITATION, message="Invitation")
+            self.client.force_login(self.student)
+            response = self.client.post(reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "accept"})
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(group.students.filter(pk=self.student.pk).exists())
+            self.assertEqual(invitation.__class__.objects.get(pk=invitation.pk).status, GroupInvitation.STATUS_ACCEPTED)
+        self.assertEqual(self.student.student_groups.count(), 2)
+        self.assertTrue(SiteNotification.objects.filter(recipient=self.teacher, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE).exists())
+        self.assertTrue(SiteNotification.objects.filter(recipient=self.teacher_two, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE).exists())
+
+    def test_rejection_does_not_add_student_and_notifies_teacher(self):
+        invitation = GroupInvitation.objects.create(group=self.group, student=self.student, invited_by=self.teacher)
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "reject"})
+        self.assertEqual(response.status_code, 302)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, GroupInvitation.STATUS_REJECTED)
+        self.assertFalse(self.group.students.filter(pk=self.student.pk).exists())
+        self.assertTrue(SiteNotification.objects.filter(recipient=self.teacher, invitation=invitation, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE).exists())
+
+    def test_other_student_cannot_respond_to_invitation(self):
+        other = User.objects.create_user(username="other_student", password="safe-password-123", full_name="Other")
+        invitation = GroupInvitation.objects.create(group=self.group, student=self.student, invited_by=self.teacher)
+        self.client.force_login(other)
+        response = self.client.post(reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "accept"})
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(self.group.students.filter(pk=other.pk).exists())
+
+    def test_student_dashboard_shows_separate_group_sections(self):
+        self.group.students.add(self.student)
+        self.group_two.students.add(self.student)
+        module_a = Module.objects.create(title="Module A", created_by=self.teacher)
+        module_b = Module.objects.create(title="Module B", created_by=self.teacher_two)
+        module_a.groups.add(self.group)
+        module_b.groups.add(self.group_two)
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Group A")
+        self.assertContains(response, "Group B")
+        self.assertContains(response, "Module A")
+        self.assertContains(response, "Module B")
+
+    def test_notification_inbox_is_private_and_mark_all_read_works(self):
+        notification = SiteNotification.objects.create(
+            recipient=self.student, actor=self.teacher, group=self.group,
+            notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE,
+            message="Test notification",
+        )
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("notifications"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Test notification")
+        notification.refresh_from_db()
+        self.assertFalse(notification.is_read)
+
+        self.client.force_login(self.teacher_two)
+        response = self.client.get(reverse("notifications"))
+        self.assertNotContains(response, "Test notification")
+
+        self.client.force_login(self.student)
+        self.client.post(reverse("notifications"), {"action": "mark_all_read"})
+        notification.refresh_from_db()
+        self.assertTrue(notification.is_read)

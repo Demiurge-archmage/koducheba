@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}Учебные модули — КодУчёба{% endblock %}
+
+{% block content %}
+<section class="card" style="background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%); margin-bottom: 28px;">
+    <div class="eyebrow">Личный кабинет</div>
+    <div class="section-heading" style="align-items: center; margin-bottom: 0;">
+        <div>
+            <h1 style="font-size: clamp(2rem, 4vw, 3rem); margin-bottom: 10px;">Учебные модули</h1>
+            <p class="muted" style="margin-bottom: 0;">Продолжайте обучение и закрепляйте знания на практике.</p>
+        </div>
+        {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}
+        <div class="actions" style="margin-top: 0;"><a class="button secondary" href="{% url 'study_groups' %}">Мои группы</a><a class="button" href="{% url 'create_module' %}">＋ Создать модуль</a></div>
+        {% endif %}
+    </div>
+</section>
+
+{% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}
+<section class="card" style="margin-bottom: 28px;">
+    <div class="section-heading">
+        <div>
+            <div class="eyebrow">Для преподавателя</div>
+            <h2 style="margin-top: 8px;">Импорт учебного модуля</h2>
+            <p class="muted">Загрузите подготовленный файл в формате JSON (до 2 МБ).</p>
+        </div>
+    </div>
+    <form method="post" action="{% url 'upload_json' %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="field">
+            <label for="module_file">Файл модуля</label>
+            <input id="module_file" type="file" name="module_file" accept=".json,application/json" required>
+        </div>
+        <button class="button" type="submit">Загрузить JSON</button>
+    </form>
+
+    <details style="margin-top: 22px; border: 1px solid var(--border, #e5e7eb); border-radius: 14px; padding: 16px 18px; background: #fbfbff;">
+        <summary style="cursor: pointer; font-weight: 700; color: var(--primary, #6256d9);">
+            Посмотреть пример JSON-файла
+        </summary>
+        <p class="muted" style="margin: 12px 0;">Структура файла должна содержать название и описание модуля, а также список задач. Для каждой задачи можно указать название, условие, примеры и ожидаемый вывод в <code>test_cases</code>.</p>
+        <pre style="overflow-x: auto; padding: 16px; border-radius: 10px; background: #171827; color: #f3f4ff; font-size: .88rem; line-height: 1.55; white-space: pre;"><code>{
+  "title": "Основы Python: переменные",
+  "description": "Знакомство с переменными и выводом данных.",
+  "tasks": [
+    {
+      "title": "Первый вывод",
+      "description": "Выведите на экран текст Привет, мир!",
+      "examples": "Ожидаемый результат: Привет, мир!",
+      "test_cases": [
+        {
+          "input": "",
+          "expected": "Привет, мир!"
+        }
+      ],
+      "order": 0
+    },
+    {
+      "title": "Значение переменной",
+      "description": "Создайте переменную name со значением Аня и выведите её.",
+      "examples": "name = \"Аня\"; print(name)",
+      "test_cases": [
+        {
+          "input": "",
+          "expected": "Аня"
+        }
+      ],
+      "order": 1
+    }
+  ]
+}</code></pre>
+        <p class="muted" style="margin: 12px 0 0;">Сохраните содержимое в файл с расширением <code>.json</code> в кодировке UTF-8. Размер файла — не более 2 МБ.</p>
+    </details>
+</section>
+{% endif %}
+
+<div class="section-heading">
+    <div>
+        <div class="eyebrow">Ваша программа</div>
+        <h2 style="margin-top: 8px;">{% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}Мои модули{% else %}Доступные модули{% endif %}</h2>
+    </div>
+    <p class="muted">Всего: {{ modules|length }}</p>
+</div>
+
+{% if is_student_view %}
+    {% for section in group_sections %}
+    <details class="card" style="margin-bottom: 16px;" {% if forloop.first %}open{% endif %}>
+        <summary style="cursor: pointer; font-size: 1.15rem; font-weight: 800; color: var(--primary);">{{ section.group.name }} <span class="muted" style="font-size: .9rem; font-weight: 500;">— преподаватель: {{ section.group.teacher.full_name|default:section.group.teacher.username }} · {{ section.modules|length }} мод.</span></summary>
+        {% if section.group.description %}<p class="muted" style="margin-top: 12px;">{{ section.group.description }}</p>{% endif %}
+        <div style="margin-top: 18px;">
+            {% for module in section.modules %}{% include "_dashboard_module_card.html" %}{% empty %}
+            <p class="muted" style="margin-top: 16px;">Для этой группы пока не назначены модули или отдельные задачи.</p>
+            {% endfor %}
+        </div>
+    </details>
+    {% empty %}
+    <section class="card" style="text-align: center; padding: 44px 24px;">
+        <div style="font-size: 2.5rem; margin-bottom: 12px;" aria-hidden="true">📚</div>
+        <h2>Вы пока не состоите ни в одной группе</h2>
+        <p class="muted">Когда вы примете приглашение преподавателя, его материалы появятся здесь.</p>
+    </section>
+    {% endfor %}
+{% else %}
+{% for module in modules %}
+<article class="card" style="margin-bottom: 16px;">
+    <div class="task-row">
+        <div style="flex: 1; min-width: 0;">
+            <div class="eyebrow">Модуль {{ forloop.counter }}</div>
+            <h3 style="font-size: 1.3rem; margin-top: 8px;">
+                <a href="{% url 'view_module' module.id %}">{{ module.title }}</a>
+            </h3>
+            <p class="muted prose" style="margin-bottom: 8px;">{{ module.description|default:"Описание пока не добавлено."|linebreaksbr }}</p>
+            <p class="muted" style="font-size: .88rem; margin-bottom: 14px;">Автор: {% if module.created_by %}{{ module.created_by.full_name|default:module.created_by.username }}{% else %}не указан (старый модуль){% endif %}</p>
+            {% with progress=module.progress %}
+            <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .92rem; margin-bottom: 8px;">
+                <span class="muted">Выполнено {{ progress.completed }} из {{ progress.total }} задач</span>
+                <strong>{{ progress.percent|floatformat:0 }}%</strong>
+            </div>
+            <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent|floatformat:0 }}" style="height: 8px; border-radius: 999px; background: #e9edf5; overflow: hidden;">
+                <div style="height: 100%; width: {{ progress.percent }}%; max-width: 100%; background: var(--primary); border-radius: inherit;"></div>
+            </div>
+            {% endwith %}
+        </div>
+        <div class="actions" style="margin-top: 0;">
+            <a class="button secondary" href="{% url 'view_module' module.id %}">Открыть модуль <span aria-hidden="true">→</span></a>
+            {% if user.is_superuser or module.created_by_id == user.id %}
+                <a class="button secondary" href="{% url 'edit_module' module.id %}">Редактировать</a>
+                <form method="post" action="{% url 'delete_module' module.id %}" onsubmit="return confirm('Удалить модуль вместе со всеми задачами и прогрессом учеников? Это действие нельзя отменить.');">
+                    {% csrf_token %}
+                    <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</article>
+{% empty %}
+<section class="card" style="text-align: center; padding: 44px 24px;">
+    <div style="font-size: 2.5rem; margin-bottom: 12px;" aria-hidden="true">📚</div>
+    <h2>Пока нет учебных модулей</h2>
+    <p class="muted">Когда модули появятся, они будут отображаться здесь.</p>
+    {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<div class="actions" style="justify-content: center;"><a class="button" href="{% url 'create_module' %}">Создать первый модуль</a></div>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,198 @@
+{% load static notification_tags %}
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>{% block title %}Учебная платформа{% endblock %}</title>
+    <style>
+        :root {
+            --bg: #f5f7fb;
+            --surface: #ffffff;
+            --text: #182230;
+            --muted: #657287;
+            --border: #e2e8f0;
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --success: #087443;
+            --success-bg: #eaf8f0;
+            --danger: #b42318;
+            --danger-bg: #fff0ee;
+            --info-bg: #eef2ff;
+            --shadow: 0 12px 32px rgba(26, 38, 62, .07);
+            --radius: 18px;
+        }
+        * { box-sizing: border-box; }
+        html { min-height: 100%; }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            line-height: 1.6;
+        }
+        a { color: var(--primary); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        button, input, textarea { font: inherit; }
+        .site-header {
+            background: rgba(255, 255, 255, .94);
+            border-bottom: 1px solid var(--border);
+        }
+        .nav {
+            width: min(1120px, calc(100% - 36px));
+            margin: 0 auto;
+            min-height: 72px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+        .brand { color: var(--text); font-size: 1.05rem; font-weight: 800; letter-spacing: -.03em; }
+        .nav-links { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+        .account-menu { position: relative; }
+        .account-menu summary { list-style: none; cursor: pointer; }
+        .account-menu summary::-webkit-details-marker { display: none; }
+        .account-trigger {
+            display: inline-flex; align-items: center; gap: 10px; max-width: min(320px, 70vw);
+            padding: 10px 14px; border: 1px solid var(--border); border-radius: 13px;
+            background: #fff; color: var(--text); font-weight: 750; box-shadow: 0 3px 10px rgba(26,38,62,.04);
+        }
+        .account-trigger:hover, .account-menu[open] .account-trigger { border-color: #c7d2fe; background: #f8faff; }
+        .account-avatar { display: inline-flex; flex: 0 0 30px; width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: 10px; background: #eef2ff; color: #4338ca; }
+        .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .account-chevron { color: var(--muted); font-size: .8rem; }
+        .account-dropdown {
+            position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(310px, calc(100vw - 36px));
+            padding: 9px; border: 1px solid var(--border); border-radius: 16px; background: #fff;
+            box-shadow: 0 18px 48px rgba(26,38,62,.16);
+        }
+        .account-dropdown a, .account-dropdown .menu-label {
+            display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 10px;
+            color: #344054; font-size: .94rem; font-weight: 650; text-decoration: none;
+        }
+        .account-dropdown a:hover { background: #f3f5fb; color: #3730a3; }
+        .menu-icon { width: 22px; text-align: center; }
+        .menu-badge { margin-left: auto; min-width: 22px; padding: 2px 7px; border-radius: 999px; background: #4338ca; color: white; text-align: center; font-size: .76rem; font-weight: 800; }
+        .menu-divider { height: 1px; margin: 7px 4px; background: var(--border); }
+        .logout-form { margin: 0; padding-top: 5px; }
+        .logout-button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 12px; border: 1px solid #fecaca; border-radius: 11px; background: #fff1f2; color: #b42318; font-weight: 800; text-align: left; cursor: pointer; }
+        .logout-button:hover { background: #ffe4e6; border-color: #fda4af; }
+        .container { width: min(1120px, calc(100% - 36px)); margin: 36px auto 64px; }
+        .narrow { width: min(760px, 100%); margin-left: auto; margin-right: auto; }
+        .card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: clamp(20px, 3vw, 32px); box-shadow: var(--shadow);
+        }
+        .eyebrow { color: var(--primary); text-transform: uppercase; letter-spacing: .12em; font-size: .76rem; font-weight: 800; }
+        h1, h2, h3 { line-height: 1.2; letter-spacing: -.035em; }
+        h1 { font-size: clamp(2rem, 5vw, 3.5rem); margin: 10px 0 18px; }
+        h2 { font-size: clamp(1.35rem, 3vw, 1.8rem); margin: 0 0 12px; }
+        h3 { margin: 0 0 8px; }
+        p { margin-top: 0; }
+        .muted { color: var(--muted); }
+        .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+        .button, button.button {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            border: 1px solid var(--primary); border-radius: 11px; padding: 11px 17px;
+            background: var(--primary); color: #fff; font-weight: 750; cursor: pointer;
+            text-decoration: none; transition: background .15s ease, transform .15s ease;
+        }
+        .button:hover, button.button:hover { background: var(--primary-hover); text-decoration: none; }
+        .button:active, button.button:active { transform: translateY(1px); }
+        .button.secondary, button.button.secondary { background: #fff; color: var(--text); border-color: var(--border); }
+        .button.secondary:hover, button.button.secondary:hover { background: #f8fafc; }
+        .button:disabled, button.button:disabled { opacity: .6; cursor: wait; }
+        .messages { display: grid; gap: 8px; margin: 0 0 22px; }
+        .message { padding: 12px 15px; border-radius: 12px; background: var(--info-bg); color: #3730a3; }
+        .message.success { background: var(--success-bg); color: var(--success); }
+        .message.error { background: var(--danger-bg); color: var(--danger); }
+        .message.warning { background: #fff7e6; color: #854d0e; }
+        .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+        .stack { display: grid; gap: 16px; }
+        .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+        .section-heading p { margin: 0; }
+        .task-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+        .task-row + .task-row { border-top: 1px solid var(--border); padding-top: 18px; margin-top: 18px; }
+        .status { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 10px; font-size: .82rem; font-weight: 750; white-space: nowrap; }
+        .status.done { color: var(--success); background: var(--success-bg); }
+        .status.pending { color: var(--muted); background: #f1f5f9; }
+        .prose { overflow-wrap: anywhere; }
+        .prose pre, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .site-footer { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 24px 0 34px; border-top: 1px solid var(--border); color: var(--muted); font-size: .88rem; }
+        label { display: block; font-weight: 700; margin-bottom: 7px; }
+        input[type="text"], input[type="password"], input[type="email"], textarea, input[type="file"] {
+            width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 11px 12px;
+            background: #fff; color: var(--text);
+        }
+        textarea { resize: vertical; }
+        .field { margin-bottom: 18px; }
+        .code-editor {
+            width: 100%; min-height: 290px; padding: 16px; border: 1px solid #263449;
+            border-radius: 12px; background: #101827; color: #e5edf8;
+            font: 14px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            tab-size: 4; resize: vertical;
+        }
+        .result-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-top: 12px; background: #fff; }
+        .result-card.pass { border-color: #a7e1be; background: #f3fcf6; }
+        .result-card.fail { border-color: #ffc3bc; background: #fff7f6; }
+        .result-card pre { margin: 6px 0 10px; padding: 9px; border-radius: 8px; background: rgba(100, 116, 139, .08); }
+        .notice { border-left: 4px solid #f59e0b; padding: 12px 15px; border-radius: 0 10px 10px 0; background: #fffbeb; color: #854d0e; }
+        @media (max-width: 760px) {
+            .nav { align-items: center; flex-direction: row; justify-content: space-between; padding: 12px 0; }
+            .nav-links { gap: 8px; }
+            .grid { grid-template-columns: 1fr; }
+            .task-row, .section-heading { align-items: flex-start; flex-direction: column; }
+            .task-row .button { width: 100%; }
+        }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+<header class="site-header">
+    <nav class="nav" aria-label="Основная навигация">
+        <a class="brand" href="{% url 'index' %}">КодУчёба</a>
+        <div class="nav-links">
+            {% if user.is_authenticated %}
+                {% unread_notification_count as unread_count %}
+                <details class="account-menu">
+                    <summary class="account-trigger" aria-label="Открыть меню пользователя">
+                        <span class="account-avatar" aria-hidden="true">👤</span>
+                        <span class="account-name">{{ user.full_name|default:user.username }}</span>
+                        <span class="account-chevron" aria-hidden="true">▾</span>
+                    </summary>
+                    <div class="account-dropdown">
+                        <a href="{% url 'notifications' %}"><span class="menu-icon" aria-hidden="true">🔔</span><span>Уведомления</span>{% if unread_count %}<span class="menu-badge">{{ unread_count }}</span>{% endif %}</a>
+                        <div class="menu-divider"></div>
+                        {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'create_module' %}"><span class="menu-icon" aria-hidden="true">＋</span>Создать модуль</a>{% endif %}
+                        <a href="{% url 'dashboard' %}"><span class="menu-icon" aria-hidden="true">📚</span>Модули</a>
+                        {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'study_groups' %}"><span class="menu-icon" aria-hidden="true">👥</span>Мои группы</a>{% endif %}
+                        {% if user.is_superuser or user.is_teacher_coordinator %}<a href="{% url 'coordinator_panel' %}"><span class="menu-icon" aria-hidden="true">⚙️</span>Управление пользователями</a>{% endif %}
+                        <div class="menu-divider"></div>
+                        <form class="logout-form" method="post" action="{% url 'logout' %}" onsubmit="return confirm('Вы действительно хотите выйти из аккаунта?');">
+                            {% csrf_token %}
+                            <button class="logout-button" type="submit"><span class="menu-icon" aria-hidden="true">↪</span>Выйти из аккаунта</button>
+                        </form>
+                    </div>
+                </details>
+            {% else %}
+                <a href="{% url 'login' %}">Войти</a>
+                <a href="{% url 'register' %}">Регистрация</a>
+            {% endif %}
+        </div>
+    </nav>
+</header>
+<main class="container">
+    {% if messages %}
+        <div class="messages" aria-live="polite">
+            {% for message in messages %}
+                <div class="message {{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+</main>
+<footer class="site-footer">Учитесь писать код шаг за шагом.</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

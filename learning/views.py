@@ -1,0 +1,1251 @@
+import json
+import re
+import unicodedata
+import hashlib
+import secrets
+import hmac
+from datetime import timedelta
+from django.core.mail import send_mail
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db.models import F
+from difflib import SequenceMatcher
+from datetime import datetime
+
+from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout, password_validation
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.db.models import Count, Q
+from django.http import JsonResponse
+from django.conf import settings
+from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+
+from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, GroupInvitation, SiteNotification, AuthEmailToken, TrustedDevice
+from .tasks import execute_submission, get_test_definitions
+
+
+# Главная страница
+def index(request):
+    return render(request, "index.html")
+
+
+# Email authentication helpers
+DEVICE_COOKIE = "trusted_device"
+DEVICE_MAX_AGE = 60 * 60 * 24 * 30  # 30 days
+
+def _hash_secret(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+def _send_auth_email(user, subject, body):
+    return send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [user.email], fail_silently=False)
+
+def _new_auth_token(user, purpose, lifetime_minutes=30):
+    raw = secrets.token_urlsafe(32)
+    AuthEmailToken.objects.create(user=user, token_hash=_hash_secret(raw), purpose=purpose, expires_at=timezone.now() + timedelta(minutes=lifetime_minutes))
+    return raw
+
+def _device_is_trusted(request, user):
+    raw = request.COOKIES.get(DEVICE_COOKIE, "")
+    if not raw:
+        return False
+    token_hash = _hash_secret(raw)
+    device = TrustedDevice.objects.filter(user=user, token_hash=token_hash, expires_at__gt=timezone.now()).first()
+    if not device:
+        return False
+    device.save(update_fields=["last_used_at"])
+    return True
+
+def _trust_current_device(response, user):
+    raw = secrets.token_urlsafe(32)
+    TrustedDevice.objects.create(user=user, token_hash=_hash_secret(raw), label="Браузер", expires_at=timezone.now() + timedelta(seconds=DEVICE_MAX_AGE))
+    response.set_cookie(DEVICE_COOKIE, raw, max_age=DEVICE_MAX_AGE, httponly=True, secure=not settings.DEBUG, samesite="Lax")
+    return response
+
+def register(request):
+    if request.method != "POST":
+        return render(request, "register.html")
+
+    full_name = request.POST.get("full_name", "").strip()
+    email = request.POST.get("email", "").strip().lower()
+    password = request.POST.get("password", "")
+    if not full_name or len(full_name) > 100 or not email or not password:
+        messages.error(request, "Заполните имя, электронную почту и пароль.")
+        return redirect("register")
+    try:
+        validate_email(email)
+    except ValidationError:
+        messages.error(request, "Введите корректный адрес электронной почты.")
+        return redirect("register")
+    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+        messages.error(request, "Аккаунт с такой электронной почтой уже существует.")
+        return redirect("register")
+    candidate = User(username=email, email=email, full_name=full_name)
+    try:
+        password_validation.validate_password(password, user=candidate)
+    except ValidationError as exc:
+        for error in exc.messages:
+            messages.error(request, error)
+        return redirect("register")
+    try:
+        user = User.objects.create_user(username=email, email=email, password=password, full_name=full_name, is_teacher=False, email_verified=False, is_active=True)
+        raw = _new_auth_token(user, AuthEmailToken.PURPOSE_VERIFY_EMAIL, lifetime_minutes=60)
+        verify_url = request.build_absolute_uri(reverse("verify_email", args=[raw]))
+        try:
+            _send_auth_email(user, "Подтвердите электронную почту", f"Здравствуйте, {user.full_name}!\n\nЧтобы подтвердить адрес и завершить регистрацию, откройте ссылку (действует 60 минут):\n{verify_url}\n\nЕсли вы не регистрировались, проигнорируйте это письмо.")
+        except Exception:
+            user.delete()
+            messages.error(request, "Не удалось отправить письмо. Проверьте настройки почтового сервера и попробуйте снова.")
+            return redirect("register")
+        messages.success(request, "Мы отправили письмо для подтверждения адреса. Проверьте почту.")
+        return redirect("login")
+    except Exception:
+        messages.error(request, "Не удалось создать аккаунт. Проверьте данные и попробуйте снова.")
+        return redirect("register")
+
+
+def verify_email(request, token):
+    token_row = AuthEmailToken.objects.filter(token_hash=_hash_secret(token), purpose=AuthEmailToken.PURPOSE_VERIFY_EMAIL, consumed_at__isnull=True, expires_at__gt=timezone.now()).select_related("user").first()
+    if not token_row:
+        return render(request, "email_auth_result.html", {"title": "Ссылка недействительна", "message": "Ссылка уже использована или срок её действия истёк. Попробуйте зарегистрироваться ещё раз или запросить новое письмо."}, status=400)
+    with transaction.atomic():
+        token_row = AuthEmailToken.objects.select_for_update().select_related("user").get(pk=token_row.pk)
+        if token_row.consumed_at or token_row.expires_at <= timezone.now():
+            return render(request, "email_auth_result.html", {"title": "Ссылка недействительна", "message": "Ссылка уже использована или срок её действия истёк."}, status=400)
+        token_row.consumed_at = timezone.now()
+        token_row.save(update_fields=["consumed_at"])
+        user = token_row.user
+        user.email_verified = True
+        user.save(update_fields=["email_verified"])
+
+    # Переход по одноразовой ссылке подтверждает владение почтой.
+    # Поэтому сразу авторизуем пользователя и доверяем этому браузеру,
+    # чтобы сразу после подтверждения регистрации не требовать второй код.
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    response = redirect("dashboard")
+    _trust_current_device(response, user)
+    messages.success(request, "Электронная почта подтверждена. Добро пожаловать!")
+    return response
+
+
+def verify_login(request):
+    challenge_id = request.session.get("email_login_challenge")
+    if not challenge_id:
+        messages.error(request, "Сначала войдите с помощью электронной почты и пароля.")
+        return redirect("login")
+    challenge = AuthEmailToken.objects.filter(pk=challenge_id, purpose=AuthEmailToken.PURPOSE_LOGIN, consumed_at__isnull=True, expires_at__gt=timezone.now()).select_related("user").first()
+    if not challenge:
+        request.session.pop("email_login_challenge", None)
+        messages.error(request, "Код истёк. Войдите снова, чтобы получить новый.")
+        return redirect("login")
+    if request.method == "POST":
+        attempts = int(request.session.get("email_login_attempts", 0))
+        if attempts >= 5:
+            request.session.pop("email_login_challenge", None)
+            request.session.pop("email_login_code_hash", None)
+            request.session.pop("email_login_attempts", None)
+            messages.error(request, "Слишком много попыток. Войдите снова, чтобы получить новый код.")
+            return redirect("login")
+        code = request.POST.get("code", "").strip()
+        expected_hash = request.session.get("email_login_code_hash", "")
+        if not expected_hash or not hmac.compare_digest(_hash_secret(code), expected_hash):
+            request.session["email_login_attempts"] = attempts + 1
+            messages.error(request, "Неверный код подтверждения.")
+            return render(request, "verify_login.html")
+        with transaction.atomic():
+            challenge = AuthEmailToken.objects.select_for_update().get(pk=challenge.pk)
+            if challenge.consumed_at or challenge.expires_at <= timezone.now():
+                messages.error(request, "Код истёк. Войдите снова.")
+                return redirect("login")
+            challenge.consumed_at = timezone.now()
+            challenge.save(update_fields=["consumed_at"])
+        user = challenge.user
+        login(request, user)
+        request.session.pop("email_login_challenge", None)
+        request.session.pop("email_login_code_hash", None)
+        request.session.pop("email_login_attempts", None)
+        next_url = request.session.pop("email_login_next", "")
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            response = redirect(next_url)
+        else:
+            response = redirect("dashboard")
+        _trust_current_device(response, user)
+        messages.success(request, f"Вход подтверждён. Добро пожаловать, {user.full_name}!")
+        return response
+    return render(request, "verify_login.html")
+
+
+# Внутренняя панель управления пользователями для координатора и суперпользователя.
+@login_required
+def coordinator_panel(request):
+    if not (request.user.is_superuser or request.user.is_teacher_coordinator):
+        messages.error(request, "Эта страница доступна только координатору или администратору сайта.")
+        return redirect("dashboard")
+
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            target = User.objects.get(pk=int(request.POST.get("user_id", "")))
+        except (ValueError, TypeError, User.DoesNotExist):
+            messages.error(request, "Пользователь не найден.")
+            return redirect("coordinator_panel")
+
+        # Координатор не может менять привилегированные аккаунты, себя или другого координатора.
+        protected = target.is_superuser or target.is_teacher_coordinator or target.pk == request.user.pk
+        if protected and not request.user.is_superuser:
+            messages.error(request, "У этого аккаунта защищённые права; координатор не может его изменять.")
+            return redirect("coordinator_panel")
+        if target.is_superuser and target.pk == request.user.pk:
+            messages.error(request, "Нельзя изменять собственную учётную запись администратора здесь.")
+            return redirect("coordinator_panel")
+
+        if action == "update_name":
+            full_name = request.POST.get("full_name", "").strip()
+            username = request.POST.get("username", "").strip()
+            if not full_name or len(full_name) > 100 or not username or len(username) > 150:
+                messages.error(request, "Имя и логин обязательны; проверьте длину значений.")
+            else:
+                try:
+                    validate_email(username)
+                except ValidationError:
+                    messages.error(request, "Логином должна быть корректная электронная почта.")
+                    return redirect("coordinator_panel")
+                username = username.lower()
+                if User.objects.exclude(pk=target.pk).filter(Q(username__iexact=username) | Q(email__iexact=username)).exists():
+                    messages.error(request, "Аккаунт с такой электронной почтой уже существует.")
+                else:
+                    target.full_name = full_name
+                    target.username = username
+                    target.email = username
+                    target.save(update_fields=["full_name", "username", "email"])
+                    messages.success(request, f"Данные пользователя {username} обновлены.")
+        elif action == "toggle_teacher":
+            if target.is_superuser or target.is_teacher_coordinator:
+                messages.error(request, "Нельзя менять роль защищённого аккаунта этой кнопкой.")
+            else:
+                target.is_teacher = not target.is_teacher
+                target.save(update_fields=["is_teacher"])
+                if target.is_teacher:
+                    messages.success(request, f"Пользователь {target.username} назначен преподавателем.")
+                else:
+                    messages.success(request, f"У пользователя {target.username} сняты права преподавателя. Его материалы и группы не удалены.")
+        else:
+            messages.error(request, "Неизвестное действие.")
+        return redirect("coordinator_panel")
+
+    query = request.GET.get("q", "").strip()
+    users = User.objects.all().order_by("username")
+    if query:
+        users = users.filter(Q(username__icontains=query) | Q(full_name__icontains=query))
+    return render(request, "coordinator_panel.html", {"managed_users": users[:250], "query": query, "total_matching_users": users.count()})
+
+
+# Вход по электронной почте и паролю; новый браузер подтверждается одноразовым кодом.
+def login_view(request):
+    if request.method != "POST":
+        return render(request, "login.html", {"next_url": request.GET.get("next", "")})
+    email = request.POST.get("email", "").strip().lower()
+    password = request.POST.get("password", "")
+    if not email or not password:
+        messages.error(request, "Введите электронную почту и пароль.")
+        return redirect("login")
+    user = authenticate(request, username=email, password=password)
+    if user is None:
+        messages.error(request, "Неверная электронная почта или пароль.")
+        return redirect("login")
+    if not user.email_verified and user.is_superuser:
+        # The first superuser is provisioned locally via createsuperuser after migration.
+        user.email_verified = True
+        if not user.email:
+            user.email = user.username
+        user.save(update_fields=["email_verified", "email"])
+    if not user.email_verified:
+        messages.error(request, "Сначала подтвердите электронную почту по ссылке из письма.")
+        return redirect("login")
+    if _device_is_trusted(request, user):
+        login(request, user)
+        next_url = request.POST.get("next") or request.GET.get("next", "")
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(next_url)
+        return redirect("dashboard")
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    challenge = AuthEmailToken.objects.create(user=user, token_hash=_hash_secret(secrets.token_urlsafe(32)), purpose=AuthEmailToken.PURPOSE_LOGIN, expires_at=timezone.now() + timedelta(minutes=10))
+    request.session["email_login_challenge"] = challenge.pk
+    request.session["email_login_code_hash"] = _hash_secret(code)
+    next_url = request.POST.get("next") or request.GET.get("next", "")
+    request.session["email_login_next"] = next_url if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()) else ""
+    request.session["email_login_attempts"] = 0
+    try:
+        _send_auth_email(user, "Код подтверждения входа", f"Код для входа: {code}\n\nКод действует 10 минут. Если вы не пытались войти, смените пароль.")
+    except Exception:
+        challenge.delete()
+        request.session.pop("email_login_challenge", None)
+        request.session.pop("email_login_code_hash", None)
+        request.session.pop("email_login_attempts", None)
+        request.session.pop("email_login_next", None)
+        messages.error(request, "Не удалось отправить код. Попробуйте позже.")
+        return redirect("login")
+    return redirect("verify_login")
+
+
+# Выход
+@login_required
+@require_POST
+def logout_view(request):
+    logout(request)
+    messages.info(request, "Вы вышли из системы")
+    return redirect("index")
+
+
+# Панель управления
+@login_required
+def dashboard(request):
+    if request.user.is_superuser:
+        modules = Module.objects.all().annotate(total_tasks=Count("tasks", distinct=True)).order_by("order", "id")
+        for module in modules:
+            completed = UserProgress.objects.filter(user=request.user, task__module=module, completed=True).exclude(task__test_cases=[]).count()
+            module.progress = {"completed": completed, "total": module.total_tasks, "percent": completed / module.total_tasks * 100 if module.total_tasks else 0}
+        return render(request, "dashboard.html", {"modules": modules, "is_student_view": False})
+
+    if request.user.is_teacher or request.user.is_teacher_coordinator:
+        modules = Module.objects.filter(created_by=request.user).annotate(
+            total_tasks=Count("tasks", distinct=True),
+            completed_tasks=Count("tasks", filter=Q(tasks__user_progress__user=request.user, tasks__user_progress__completed=True) & ~Q(tasks__test_cases=[]), distinct=True),
+        ).order_by("order", "id")
+        for module in modules:
+            module.progress = {"completed": module.completed_tasks, "total": module.total_tasks, "percent": module.completed_tasks / module.total_tasks * 100 if module.total_tasks else 0}
+        return render(request, "dashboard.html", {"modules": modules, "is_student_view": False})
+
+    groups = StudyGroup.objects.filter(students=request.user).select_related("teacher").order_by("name", "id")
+    group_sections = []
+    all_module_ids = set()
+    for group in groups:
+        task_filter = Q(tasks__groups=group) | (Q(tasks__groups__isnull=True) & Q(groups=group))
+        group_modules = Module.objects.filter(Q(groups=group) | Q(tasks__groups=group)).distinct().annotate(
+            total_tasks=Count("tasks", filter=task_filter, distinct=True),
+            completed_tasks=Count(
+                "tasks",
+                filter=(task_filter & Q(tasks__user_progress__user=request.user, tasks__user_progress__completed=True) & ~Q(tasks__test_cases=[])),
+                distinct=True,
+            ),
+        ).order_by("order", "id")
+        for module in group_modules:
+            module.progress = {
+                "completed": module.completed_tasks,
+                "total": module.total_tasks,
+                "percent": module.completed_tasks / module.total_tasks * 100 if module.total_tasks else 0,
+            }
+            all_module_ids.add(module.pk)
+        group_sections.append({"group": group, "modules": group_modules})
+
+    return render(request, "dashboard.html", {
+        "modules": Module.objects.filter(pk__in=all_module_ids),
+        "group_sections": group_sections,
+        "is_student_view": True,
+    })
+
+# Просмотр модуля
+@login_required
+def view_module(request, module_id):
+    module = get_object_or_404(visible_modules_for_user(request.user), pk=module_id)
+    tasks = visible_tasks_for_user(request.user).filter(module=module)
+
+    completed_task_ids = list(UserProgress.objects.filter(
+        user=request.user,
+        completed=True,
+        task__in=tasks,
+    ).exclude(task__test_cases=[]).values_list("task_id", flat=True))
+    total_tasks = tasks.count()
+    completed_count = len(completed_task_ids)
+    progress_percent = round(completed_count / total_tasks * 100) if total_tasks else 0
+
+    return render(request, "module_view.html", {
+        "module": module,
+        "tasks": tasks,
+        "completed_task_ids": completed_task_ids,
+        "progress": {
+            "completed": completed_count,
+            "total": total_tasks,
+            "percent": progress_percent,
+        },
+    })
+
+# Редактор задачи
+@login_required
+def task_editor(request, task_id):
+    task = get_object_or_404(visible_tasks_for_user(request.user), pk=task_id)
+
+    progress = UserProgress.objects.filter(
+        user=request.user,
+        task=task,
+    ).first()
+
+    return render(
+        request,
+        "task_editor.html",
+        {
+            "task": task,
+            "saved_code": (
+                progress.code_solution if progress else ""
+            ),
+        },
+    )
+
+
+# Проверка кода: пользовательский код никогда не исполняется в процессе Django.
+@login_required
+@require_POST
+def check_code(request):
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Некорректный JSON"}, status=400)
+
+    task_id = data.get("task_id")
+    code = data.get("code")
+    language = data.get("language", "python")
+    if task_id is None or not isinstance(code, str):
+        return JsonResponse({"error": "Не указаны задача или код"}, status=400)
+    if len(code) > settings.MAX_SUBMISSION_CODE_LENGTH:
+        return JsonResponse({"error": "Код слишком длинный (максимум 50 000 символов)."}, status=413)
+    if language not in ("python", "javascript", "csharp", "java", "cpp"):
+        return JsonResponse({"error": "Выбран неподдерживаемый язык."}, status=400)
+
+    task = get_object_or_404(visible_tasks_for_user(request.user), pk=task_id)
+    allowed_languages = task.allowed_languages or ["python"]
+    if language not in allowed_languages:
+        return JsonResponse({"error": "Этот язык не разрешён для задачи."}, status=400)
+    if task.execution_mode == Task.EXECUTION_FUNCTION and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", task.function_name or ""):
+        return JsonResponse({"error": "Преподаватель не настроил корректное имя проверяемой функции."}, status=400)
+    if Submission.objects.filter(user=request.user, status__in=[Submission.STATUS_QUEUED, Submission.STATUS_RUNNING]).count() >= 3:
+        return JsonResponse({"error": "У вас уже выполняются проверки. Дождитесь завершения текущих отправок."}, status=429)
+    if not get_test_definitions(task):
+        return JsonResponse({
+            "error": "Для этой задачи не настроены тесты. Попросите преподавателя добавить их.",
+            "tests_configured": False,
+        }, status=400)
+
+    submission = Submission.objects.create(
+        user=request.user,
+        task=task,
+        language=language,
+        code=code,
+        status=Submission.STATUS_QUEUED,
+    )
+    try:
+        execute_submission.delay(submission.pk)
+    except Exception:
+        submission.status = Submission.STATUS_FAILED
+        submission.error_message = "Очередь проверки временно недоступна. Попробуйте позже."
+        submission.finished_at = timezone.now()
+        submission.save(update_fields=["status", "error_message", "finished_at"])
+        return JsonResponse({"error": submission.error_message}, status=503)
+    return JsonResponse({"submission_id": submission.pk, "status": submission.status}, status=202)
+
+
+@login_required
+@never_cache
+def submission_status(request, submission_id):
+    submission = get_object_or_404(
+        Submission.objects.select_related("task", "user"),
+        pk=submission_id,
+        user=request.user,
+        task__in=visible_tasks_for_user(request.user),
+    )
+    payload = {"submission_id": submission.pk, "status": submission.status}
+    if submission.status == Submission.STATUS_COMPLETED:
+        payload.update({
+            "all_passed": submission.score == submission.max_score and submission.max_score > 0,
+            "results": submission.results,
+            "score": submission.score,
+            "max_score": submission.max_score,
+            "tests_configured": submission.max_score > 0,
+        })
+        progress = UserProgress.objects.filter(user=request.user, task=submission.task).first()
+        payload["new_completion"] = bool(progress and progress.completed and progress.completed_at and progress.completed_at >= submission.created_at)
+    elif submission.status == Submission.STATUS_FAILED:
+        payload["error"] = submission.error_message or "Не удалось проверить решение."
+    response = JsonResponse(payload)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+# Сохранение кода
+@login_required
+@require_POST
+def save_code(request):
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Некорректный JSON"}, status=400)
+
+    task_id = data.get("task_id")
+    code = data.get("code")
+    if task_id is None or not isinstance(code, str):
+        return JsonResponse({"error": "Не указаны задача или код"}, status=400)
+    if len(code) > settings.MAX_SUBMISSION_CODE_LENGTH:
+        return JsonResponse({"error": "Код слишком длинный (максимум 50 000 символов)."}, status=413)
+
+    task = get_object_or_404(visible_tasks_for_user(request.user), pk=task_id)
+    UserProgress.objects.update_or_create(user=request.user, task=task, defaults={"code_solution": code})
+    return JsonResponse({"success": True})
+
+
+def visible_modules_for_user(user):
+    """Modules a user may open; unassigned teacher content is private by default."""
+    queryset = Module.objects.all()
+    if user.is_superuser:
+        return queryset
+    if user.is_teacher or user.is_teacher_coordinator:
+        return queryset.filter(created_by=user)
+    groups = StudyGroup.objects.filter(students=user)
+    return queryset.filter(Q(groups__in=groups) | Q(tasks__groups__in=groups)).distinct()
+
+
+def visible_tasks_for_user(user):
+    """Task-level assignments override module-level assignments for that task."""
+    queryset = Task.objects.select_related("module", "module__created_by")
+    if user.is_superuser:
+        return queryset
+    if user.is_teacher or user.is_teacher_coordinator:
+        return queryset.filter(module__created_by=user)
+    groups = StudyGroup.objects.filter(students=user)
+    return queryset.filter(
+        Q(groups__in=groups)
+        | (Q(groups__isnull=True) & Q(module__groups__in=groups))
+    ).distinct()
+
+
+# Проверка роли и владения объектом выполняется на сервере,
+# независимо от того, какие кнопки отображены в HTML.
+def teacher_required(request):
+    if not (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser):
+        messages.error(request, "Доступ только для преподавателей")
+        return redirect("dashboard")
+    return None
+
+
+def owned_module_or_404(request, module_id):
+    """Возвращает модуль только его создателю (или администратору)."""
+    queryset = Module.objects.all()
+    if not request.user.is_superuser:
+        queryset = queryset.filter(created_by=request.user)
+    return get_object_or_404(queryset, pk=module_id)
+
+
+def owned_task_or_404(request, task_id):
+    """Задачей может управлять создатель родительского модуля."""
+    queryset = Task.objects.select_related("module", "module__created_by")
+    if not request.user.is_superuser:
+        queryset = queryset.filter(module__created_by=request.user)
+    return get_object_or_404(queryset, pk=task_id)
+
+
+def _parse_task_tests(request, execution_mode, expected_output):
+    """Validate teacher-authored tests; keep old expected-output forms working."""
+    raw = request.POST.get("test_cases_json", "").strip()
+    if not raw:
+        if execution_mode == Task.EXECUTION_FUNCTION:
+            raise ValueError("Для режима функции укажите тесты в JSON.")
+        if not expected_output.strip():
+            raise ValueError("Укажите ожидаемый вывод или JSON тестов.")
+        return [{"input_data": "", "expected_value": expected_output.strip(), "visibility": TestCase.VISIBILITY_PUBLIC, "points": 1}]
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"JSON тестов содержит ошибку: {exc.msg} (позиция {exc.pos}).") from exc
+    if not isinstance(parsed, list) or not 1 <= len(parsed) <= 50:
+        raise ValueError("Тесты должны быть JSON-списком от 1 до 50 элементов.")
+    tests = []
+    for index, case in enumerate(parsed, start=1):
+        if not isinstance(case, dict) or "expected" not in case:
+            raise ValueError(f"Тест №{index}: ожидается объект с полем expected.")
+        visibility = case.get("visibility", "public")
+        if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN):
+            raise ValueError(f"Тест №{index}: visibility должен быть public или hidden.")
+        points = case.get("points", 1)
+        if not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
+            raise ValueError(f"Тест №{index}: points должен быть целым числом от 1 до 100.")
+        if execution_mode == Task.EXECUTION_FUNCTION:
+            input_data = case.get("args", [])
+            if not isinstance(input_data, list):
+                raise ValueError(f"Тест №{index}: args должен быть JSON-списком аргументов функции.")
+        else:
+            input_data = case.get("input", "")
+            if not isinstance(input_data, str):
+                raise ValueError(f"Тест №{index}: input должен быть строкой для stdin.")
+        tests.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
+    return tests
+
+
+def _save_task_tests(task, tests, execution_mode):
+    task.cases.all().delete()
+    TestCase.objects.bulk_create([
+        TestCase(task=task, input_data=item["input_data"], expected_value=item["expected_value"], visibility=item["visibility"], points=item["points"], order=index)
+        for index, item in enumerate(tests)
+    ])
+    # Keep a compatible JSON representation for existing exports and integrations.
+    legacy = []
+    for item in tests:
+        key = "args" if execution_mode == Task.EXECUTION_FUNCTION else "input"
+        legacy.append({key: item["input_data"], "expected": item["expected_value"], "visibility": item["visibility"], "points": item["points"]})
+    task.test_cases = legacy
+    task.save(update_fields=["test_cases"])
+    task.user_progress.update(completed=False, completed_at=None)
+
+
+def _task_form_context(task, module=None):
+    cases = list(task.cases.all()) if task and task.pk else []
+    serialized = []
+    for case in cases:
+        item = {"expected": case.expected_value, "visibility": case.visibility, "points": case.points}
+        item["args" if task.execution_mode == Task.EXECUTION_FUNCTION else "input"] = case.input_data
+        serialized.append(item)
+    if not serialized and task and task.test_cases:
+        serialized = task.test_cases
+    return {
+        "task": task,
+        "module": module or (task.module if task and task.pk else None),
+        "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
+        "allowed_languages": task.allowed_languages if task and task.allowed_languages else ["python", "javascript", "csharp", "java", "cpp"],
+        "function_parameters_json": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
+    }
+
+
+# Создание модуля
+@login_required
+def create_module(request):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+
+    if request.method != "POST":
+        return render(request, "create_module.html")
+
+    title = request.POST.get("title", "").strip()
+    description = request.POST.get("description", "")
+
+    if not title or len(title) > 200:
+        messages.error(request, "Введите название модуля длиной от 1 до 200 символов.")
+        return redirect("create_module")
+
+    Module.objects.create(
+        title=title,
+        description=description.strip(),
+        created_by=request.user,
+        order=(Module.objects.order_by("-order").values_list("order", flat=True).first() or 0) + 1,
+    )
+
+    messages.success(request, f'Модуль "{title}" создан!')
+    return redirect("dashboard")
+
+
+# Добавление задачи
+@login_required
+def add_task(request, module_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    module = owned_module_or_404(request, module_id)
+    if request.method != "POST":
+        return render(request, "add_task.html", {"module": module, "allowed_languages": ["python", "javascript", "csharp", "java", "cpp"]})
+
+    title = request.POST.get("title", "").strip()
+    description = request.POST.get("description", "").strip()
+    examples = request.POST.get("examples", "")
+    execution_mode = request.POST.get("execution_mode", Task.EXECUTION_PROGRAM)
+    function_name = request.POST.get("function_name", "").strip()
+    return_type = request.POST.get("return_type", "any")
+    feedback_mode = request.POST.get("feedback_mode", Task.FEEDBACK_DETAILED)
+    allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp")]
+    expected_output = request.POST.get("expected_output", "")
+
+    try:
+        if not title or len(title) > 200 or not description:
+            raise ValueError("Укажите название (до 200 символов) и условие задачи.")
+        if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
+            raise ValueError("Выбран неизвестный режим проверки.")
+        if not allowed_languages:
+            raise ValueError("Выберите хотя бы один язык программирования.")
+        if execution_mode == Task.EXECUTION_FUNCTION and (not bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)) or len(function_name) > 100):
+            raise ValueError("Для режима функции укажите корректное имя функции, например sum_numbers.")
+        if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
+            raise ValueError("Выбран неизвестный тип результата функции.")
+        if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
+            raise ValueError("Выбран неизвестный режим обратной связи.")
+        tests = _parse_task_tests(request, execution_mode, expected_output)
+        params_raw = request.POST.get("function_parameters", "[]").strip() or "[]"
+        function_parameters = json.loads(params_raw)
+        if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
+            raise ValueError("Параметры функции должны быть JSON-списком строк.")
+    except (ValueError, json.JSONDecodeError) as exc:
+        messages.error(request, str(exc))
+        return render(request, "add_task.html", {"module": module, "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"], "form_values": request.POST})
+
+    task = Task.objects.create(
+        title=title, description=description, examples=examples, module=module,
+        order=module.tasks.count(), allowed_languages=allowed_languages,
+        execution_mode=execution_mode, function_name=function_name,
+        function_parameters=function_parameters, return_type=return_type,
+        feedback_mode=feedback_mode,
+    )
+    _save_task_tests(task, tests, execution_mode)
+    messages.success(request, "Задача добавлена!")
+    return redirect("view_module", module_id=module.id)
+
+
+# Загрузка модуля из JSON
+@login_required
+@require_POST
+def upload_json(request):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+
+    uploaded_file = request.FILES.get("module_file")
+
+    if not uploaded_file or not uploaded_file.name:
+        messages.error(request, "Файл не выбран")
+        return redirect("dashboard")
+
+    if not uploaded_file.name.lower().endswith(".json"):
+        messages.error(request, "Пожалуйста, загрузите файл в формате JSON")
+        return redirect("dashboard")
+
+    try:
+        if uploaded_file.size > 2 * 1024 * 1024:
+            messages.error(request, "Размер файла не должен превышать 2 МБ")
+            return redirect("dashboard")
+
+        data = json.load(uploaded_file)
+
+        if not isinstance(data, dict):
+            raise ValueError("Корень JSON должен быть объектом")
+
+        task_data_list = data.get("tasks", [])
+
+        if not isinstance(task_data_list, list):
+            raise ValueError("Поле tasks должно быть списком")
+
+        with transaction.atomic():
+            module_title = data.get("title", "Новый модуль")
+            module_description = data.get("description", "")
+            if not isinstance(module_title, str) or not module_title.strip() or len(module_title.strip()) > 200:
+                raise ValueError("Название модуля должно содержать от 1 до 200 символов")
+            if not isinstance(module_description, str):
+                raise ValueError("Описание модуля должно быть текстом")
+
+            module = Module.objects.create(
+                title=module_title.strip(),
+                description=module_description,
+                created_by=request.user,
+                order=(Module.objects.order_by("-order").values_list("order", flat=True).first() or 0) + 1,
+            )
+
+            tasks = []
+
+            for index, task_data in enumerate(task_data_list):
+                if not isinstance(task_data, dict):
+                    raise ValueError("Каждая задача должна быть объектом")
+
+                task_title = task_data.get("title", "Новая задача")
+                task_description = task_data.get("description", "")
+                task_examples = task_data.get("examples", "")
+                test_cases = task_data.get("test_cases", [])
+                task_order = task_data.get("order", index)
+
+                if not isinstance(task_title, str) or not task_title.strip() or len(task_title.strip()) > 200:
+                    raise ValueError("Название каждой задачи должно содержать от 1 до 200 символов")
+                if not isinstance(task_description, str) or not isinstance(task_examples, str):
+                    raise ValueError("Описание и примеры задачи должны быть текстом")
+                if not isinstance(test_cases, list) or not all(
+                    isinstance(case, dict)
+                    and "expected" in case
+                    and isinstance(case["expected"], (str, int, float, bool, list, dict, type(None)))
+                    for case in test_cases
+                ):
+                    raise ValueError("test_cases должен быть списком тестов с JSON-полем expected")
+                if not isinstance(task_order, int) or isinstance(task_order, bool):
+                    raise ValueError("Порядок задачи должен быть целым числом")
+
+                execution_mode = task_data.get("execution_mode", Task.EXECUTION_PROGRAM)
+                allowed_languages = task_data.get("allowed_languages", ["python", "javascript", "csharp", "java", "cpp"])
+                function_name = task_data.get("function_name", "")
+                function_parameters = task_data.get("function_parameters", [])
+                return_type = task_data.get("return_type", "any")
+                feedback_mode = task_data.get("feedback_mode", Task.FEEDBACK_DETAILED)
+                if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
+                    raise ValueError("execution_mode должен быть program или function")
+                if not isinstance(allowed_languages, list) or not allowed_languages or any(lang not in ("python", "javascript", "csharp", "java", "cpp") for lang in allowed_languages):
+                    raise ValueError("allowed_languages должен содержать один или несколько поддерживаемых языков: python, javascript, csharp, java, cpp")
+                if execution_mode == Task.EXECUTION_FUNCTION and (not isinstance(function_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)):
+                    raise ValueError("Для режима function требуется корректный function_name")
+                if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
+                    raise ValueError("function_parameters должен быть списком строк")
+                if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
+                    raise ValueError("Недопустимый return_type")
+                if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
+                    raise ValueError("Недопустимый feedback_mode")
+                tasks.append(
+                    Task(
+                        title=task_title.strip(), description=task_description,
+                        examples=task_examples, test_cases=test_cases, module=module,
+                        order=task_order, allowed_languages=allowed_languages,
+                        execution_mode=execution_mode, function_name=function_name,
+                        function_parameters=function_parameters, return_type=return_type,
+                        feedback_mode=feedback_mode,
+                    )
+                )
+
+            Task.objects.bulk_create(tasks)
+            for task, task_data in zip(tasks, task_data_list):
+                converted = []
+                for case in task_data.get("test_cases", []):
+                    if not isinstance(case, dict) or "expected" not in case:
+                        continue
+                    if task.execution_mode == Task.EXECUTION_FUNCTION:
+                        input_data = case.get("args", [])
+                        if not isinstance(input_data, list):
+                            raise ValueError("Для функциональных тестов args должен быть списком")
+                    else:
+                        input_data = case.get("input", "")
+                        if not isinstance(input_data, str):
+                            raise ValueError("Для программных тестов input должен быть строкой")
+                    visibility = case.get("visibility", TestCase.VISIBILITY_PUBLIC)
+                    points = case.get("points", 1)
+                    if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN) or not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
+                        raise ValueError("Проверьте visibility и points в тестах")
+                    converted.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
+                _save_task_tests(task, converted, task.execution_mode) if converted else None
+
+        messages.success(
+            request,
+            f'Модуль "{module.title}" загружен '
+            f'с {len(tasks)} задачами!',
+        )
+
+    except (
+        json.JSONDecodeError,
+        UnicodeDecodeError,
+        ValueError,
+        TypeError,
+    ) as exc:
+        messages.error(request, f"Ошибка загрузки файла: {exc}")
+    except Exception:
+        messages.error(request, "Не удалось загрузить модуль")
+
+    return redirect("dashboard")
+
+
+# Редактирование модуля
+@login_required
+@require_POST
+def delete_module(request, module_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    module = owned_module_or_404(request, module_id)
+    title = module.title
+    module.delete()  # Связанные задачи и прогресс удаляются каскадно.
+    messages.success(request, f'Модуль «{title}» и его задачи удалены.')
+    return redirect("dashboard")
+
+
+@login_required
+def edit_module(request, module_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    module = owned_module_or_404(request, module_id)
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()
+        description = request.POST.get("description", "").strip()
+        if not title or len(title) > 200:
+            messages.error(request, "Название обязательно и должно быть не длиннее 200 символов.")
+        else:
+            module.title = title
+            module.description = description
+            module.save(update_fields=["title", "description"])
+            messages.success(request, "Модуль обновлён.")
+            return redirect("view_module", module_id=module.id)
+    return render(request, "edit_module.html", {"module": module})
+
+
+@login_required
+def edit_task(request, task_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    task = owned_task_or_404(request, task_id)
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()
+        description = request.POST.get("description", "").strip()
+        examples = request.POST.get("examples", "").strip()
+        execution_mode = request.POST.get("execution_mode", task.execution_mode)
+        function_name = request.POST.get("function_name", "").strip()
+        return_type = request.POST.get("return_type", task.return_type)
+        feedback_mode = request.POST.get("feedback_mode", task.feedback_mode)
+        allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp")]
+        expected_output = request.POST.get("expected_output", "")
+        try:
+            if not title or len(title) > 200 or not description:
+                raise ValueError("Укажите название (до 200 символов) и условие задачи.")
+            if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
+                raise ValueError("Выбран неизвестный режим проверки.")
+            if execution_mode == Task.EXECUTION_FUNCTION and (not bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)) or len(function_name) > 100):
+                raise ValueError("Укажите корректное имя функции.")
+            if not allowed_languages:
+                raise ValueError("Выберите хотя бы один язык программирования.")
+            if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
+                raise ValueError("Выбран неизвестный тип результата функции.")
+            if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
+                raise ValueError("Выбран неизвестный режим обратной связи.")
+            tests = _parse_task_tests(request, execution_mode, expected_output)
+            params_raw = request.POST.get("function_parameters", "[]").strip() or "[]"
+            function_parameters = json.loads(params_raw)
+            if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
+                raise ValueError("Параметры функции должны быть JSON-списком строк.")
+        except (ValueError, json.JSONDecodeError) as exc:
+            messages.error(request, str(exc))
+            context = _task_form_context(task)
+            context["form_values"] = request.POST
+            return render(request, "edit_task.html", context)
+
+        task.title = title
+        task.description = description
+        task.examples = examples
+        task.allowed_languages = allowed_languages
+        task.execution_mode = execution_mode
+        task.function_name = function_name
+        task.function_parameters = function_parameters
+        task.return_type = return_type
+        task.feedback_mode = feedback_mode
+        task.save()
+        _save_task_tests(task, tests, execution_mode)
+        messages.success(request, "Задача обновлена. Статус выполнения сброшен для всех учеников.")
+        return redirect("view_module", module_id=task.module_id)
+    context = _task_form_context(task)
+    context["expected_output"] = str(task.test_cases[0].get("expected", "")) if task.test_cases and isinstance(task.test_cases[0], dict) else ""
+    return render(request, "edit_task.html", context)
+
+
+@login_required
+@require_POST
+def delete_task(request, task_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    task = owned_task_or_404(request, task_id)
+    module_id = task.module_id
+    title = task.title
+    task.delete()  # Прогресс по задаче удаляется каскадно.
+    messages.success(request, f'Задача «{title}» удалена.')
+    return redirect("view_module", module_id=module_id)
+
+
+def _normalize_student_search(value):
+    """Нормализует поисковую строку с поддержкой Unicode и русской «ё»."""
+    value = unicodedata.normalize("NFKC", value or "").casefold().replace("ё", "е")
+    return " ".join(value.split())
+
+
+def _student_search_rank(query, query_parts, username, full_name, combined, user_id, numeric_id):
+    """Возвращает приоритет совпадения; меньшее число означает более точный результат."""
+    if numeric_id is not None and user_id == numeric_id:
+        return 0
+    if query == username or query == full_name:
+        return 1
+    if username.startswith(query) or full_name.startswith(query):
+        return 2
+    if query in username or query in full_name:
+        return 3
+
+    # Все слова запроса должны встретиться в имени/логине, порядок не важен.
+    if query_parts and all(part in combined for part in query_parts):
+        return 4
+
+    # Допускаем небольшие опечатки только для достаточно длинных запросов.
+    if numeric_id is None and len(query) >= 4:
+        searchable_fields = [username, full_name]
+        tokens = combined.split()
+        best_ratio = max(
+            [SequenceMatcher(None, query, field).ratio() for field in searchable_fields if field]
+            + [SequenceMatcher(None, query, token).ratio() for token in tokens if token]
+            + [0.0]
+        )
+        if best_ratio >= 0.78:
+            return 5
+    return None
+
+
+def _search_students_for_group(group, query, limit=30):
+    """Возвращает ранжированных учеников, ещё не состоящих в указанной группе."""
+    normalized_query = _normalize_student_search(query)
+    if not normalized_query:
+        return []
+
+    query_parts = normalized_query.split()
+    existing_student_ids = set(group.students.values_list("pk", flat=True))
+    existing_student_ids.update(GroupInvitation.objects.filter(group=group, status=GroupInvitation.STATUS_PENDING).values_list("student_id", flat=True))
+    candidates = User.objects.filter(is_teacher=False, is_teacher_coordinator=False, is_superuser=False, is_active=True).only(
+        "id", "username", "full_name"
+    )
+    numeric_id = int(normalized_query) if normalized_query.isdecimal() else None
+    ranked_results = []
+
+    # casefold() обрабатывает кириллицу корректно независимо от СУБД.
+    for candidate in candidates.iterator():
+        if candidate.pk in existing_student_ids:
+            continue
+        username = _normalize_student_search(candidate.username)
+        full_name = _normalize_student_search(candidate.full_name)
+        combined = f"{full_name} {username}".strip()
+        rank = _student_search_rank(
+            normalized_query, query_parts, username, full_name,
+            combined, candidate.pk, numeric_id,
+        )
+        if rank is not None:
+            ranked_results.append((rank, full_name, username, candidate))
+
+    ranked_results.sort(key=lambda item: (item[0], item[1], item[2], item[3].pk))
+    return [item[3] for item in ranked_results[:limit]]
+
+
+@login_required
+def notifications(request):
+    notification_list = SiteNotification.objects.filter(recipient=request.user).select_related("actor", "group", "invitation")
+    if request.method == "POST" and request.POST.get("action") == "mark_all_read":
+        notification_list.filter(is_read=False).update(is_read=True)
+        messages.success(request, "Уведомления отмечены как прочитанные.")
+        return redirect("notifications")
+    return render(request, "notifications.html", {"notifications": notification_list})
+
+
+@login_required
+@require_POST
+def respond_to_group_invitation(request, invitation_id):
+    response_value = request.POST.get("response", "")
+    if response_value not in ("accept", "reject"):
+        messages.error(request, "Неизвестный ответ на приглашение.")
+        return redirect("notifications")
+
+    with transaction.atomic():
+        invitation = get_object_or_404(
+            GroupInvitation.objects.select_for_update(of=("self",)).select_related("group", "invited_by"),
+            pk=invitation_id, student=request.user,
+        )
+        if invitation.status != GroupInvitation.STATUS_PENDING:
+            messages.info(request, "На это приглашение уже был дан ответ.")
+            return redirect("notifications")
+
+        accepted = response_value == "accept"
+        invitation.status = GroupInvitation.STATUS_ACCEPTED if accepted else GroupInvitation.STATUS_REJECTED
+        invitation.responded_at = timezone.now()
+        invitation.save(update_fields=["status", "responded_at"])
+        if accepted:
+            invitation.group.students.add(request.user)
+            messages.success(request, f"Вы вступили в группу «{invitation.group.name}».")
+        else:
+            messages.info(request, f"Вы отклонили приглашение в группу «{invitation.group.name}».")
+
+        SiteNotification.objects.filter(
+            recipient=request.user, invitation=invitation,
+            notification_type=SiteNotification.TYPE_GROUP_INVITATION,
+        ).update(is_read=True)
+        teacher = invitation.group.teacher
+        if teacher:
+            verb = "принял" if accepted else "отклонил"
+            SiteNotification.objects.create(
+                recipient=teacher,
+                actor=request.user,
+                group=invitation.group,
+                invitation=invitation,
+                notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE,
+                message=f"Ученик {request.user.full_name or request.user.username} {verb} приглашение в группу «{invitation.group.name}».",
+            )
+    return redirect("notifications")
+
+
+# Группы преподавателя и управление составом.
+@login_required
+def study_groups(request):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+
+    if request.method == "POST":
+        name = request.POST.get("name", "").strip()
+        description = request.POST.get("description", "").strip()
+        if not name or len(name) > 120:
+            messages.error(request, "Название группы обязательно и должно быть не длиннее 120 символов.")
+        else:
+            group = StudyGroup.objects.create(
+                name=name,
+                description=description,
+                teacher=request.user,
+            )
+            messages.success(request, f'Группа «{group.name}» создана.')
+            return redirect("study_group_detail", group_id=group.id)
+
+    groups = StudyGroup.objects.filter(teacher=request.user).annotate(
+        student_count=Count("students", distinct=True)
+    )
+    return render(request, "study_groups.html", {"study_groups": groups})
+
+
+@login_required
+def study_group_detail(request, group_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+
+    group = get_object_or_404(
+        StudyGroup.objects.prefetch_related("students", "modules", "tasks"),
+        pk=group_id,
+        teacher=request.user,
+    )
+    owned_modules = Module.objects.filter(created_by=request.user).prefetch_related("tasks")
+    owned_tasks = Task.objects.filter(module__created_by=request.user).select_related("module")
+
+    if request.method == "POST":
+        assignment_type = request.POST.get("assignment_type", "")
+        if assignment_type == "modules":
+            raw_ids = request.POST.getlist("module_ids")
+            try:
+                ids = {int(value) for value in raw_ids}
+            except (TypeError, ValueError):
+                messages.error(request, "Некорректный список модулей.")
+                return redirect("study_group_detail", group_id=group.pk)
+            selected = owned_modules.filter(pk__in=ids)
+            if selected.count() != len(ids):
+                messages.error(request, "Можно назначать группе только свои модули.")
+            else:
+                group.modules.set(selected)
+                messages.success(request, "Список модулей группы обновлён.")
+            return redirect("study_group_detail", group_id=group.pk)
+        if assignment_type == "tasks":
+            raw_ids = request.POST.getlist("task_ids")
+            try:
+                ids = {int(value) for value in raw_ids}
+            except (TypeError, ValueError):
+                messages.error(request, "Некорректный список задач.")
+                return redirect("study_group_detail", group_id=group.pk)
+            selected = owned_tasks.filter(pk__in=ids)
+            if selected.count() != len(ids):
+                messages.error(request, "Можно назначать группе только свои задачи.")
+            else:
+                group.tasks.set(selected)
+                messages.success(request, "Список задач группы обновлён.")
+            return redirect("study_group_detail", group_id=group.pk)
+
+    query = request.GET.get("q", "").strip()
+    search_results = _search_students_for_group(group, query) if query else []
+    assigned_module_ids = set(group.modules.values_list("pk", flat=True))
+    assigned_task_ids = set(group.tasks.values_list("pk", flat=True))
+
+    return render(request, "study_group_detail.html", {
+        "study_group": group,
+        "students": group.students.order_by("full_name", "username"),
+        "pending_invitations": group.invitations.filter(status=GroupInvitation.STATUS_PENDING).select_related("student").order_by("-created_at"),
+        "query": query,
+        "search_results": search_results,
+        "available_modules": owned_modules,
+        "available_tasks": owned_tasks,
+        "assigned_module_ids": assigned_module_ids,
+        "assigned_task_ids": assigned_task_ids,
+    })
+
+@login_required
+def search_students_for_group(request, group_id):
+    """JSON endpoint для динамического поиска учеников при вводе текста."""
+    denied = teacher_required(request)
+    if denied:
+        return JsonResponse({"error": "Недостаточно прав."}, status=403)
+
+    group = get_object_or_404(StudyGroup, pk=group_id, teacher=request.user)
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return JsonResponse({"results": []})
+
+    results = _search_students_for_group(group, query)
+    return JsonResponse({
+        "results": [
+            {
+                "id": student.pk,
+                "name": student.full_name or student.username,
+                "username": student.username,
+                "add_url": reverse("add_student_to_group", args=[group.pk]),
+            }
+            for student in results
+        ]
+    })
+
+
+@login_required
+@require_POST
+def add_student_to_group(request, group_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+
+    group = get_object_or_404(StudyGroup, pk=group_id, teacher=request.user)
+    user_id = request.POST.get("user_id", "").strip()
+    try:
+        student = User.objects.get(pk=int(user_id), is_teacher=False, is_teacher_coordinator=False, is_superuser=False, is_active=True)
+    except (ValueError, TypeError, User.DoesNotExist):
+        messages.error(request, "Ученик не найден. Можно приглашать только активные ученические аккаунты.")
+        return redirect("study_group_detail", group_id=group.id)
+
+    if group.students.filter(pk=student.pk).exists():
+        messages.info(request, "Ученик уже состоит в этой группе.")
+        return redirect("study_group_detail", group_id=group.id)
+
+    invitation, created = GroupInvitation.objects.get_or_create(
+        group=group, student=student, status=GroupInvitation.STATUS_PENDING,
+        defaults={"invited_by": request.user},
+    )
+    if created:
+        SiteNotification.objects.create(
+            recipient=student,
+            actor=request.user,
+            group=group,
+            invitation=invitation,
+            notification_type=SiteNotification.TYPE_GROUP_INVITATION,
+            message=f"Преподаватель {request.user.full_name or request.user.username} приглашает вас в группу «{group.name}».",
+        )
+        messages.success(request, f"Приглашение отправлено ученику {student.full_name or student.username}. Доступ появится только после принятия.")
+    else:
+        messages.info(request, "Приглашение этому ученику уже ожидает ответа.")
+    return redirect("study_group_detail", group_id=group.id)
+
+@login_required
+@require_POST
+def remove_student_from_group(request, group_id, user_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+
+    group = get_object_or_404(StudyGroup, pk=group_id, teacher=request.user)
+    student = get_object_or_404(group.students, pk=user_id, is_teacher=False)
+    group.students.remove(student)
+    messages.success(request, f"Ученик {student.full_name or student.username} удалён из группы «{group.name}».")
+    return redirect("study_group_detail", group_id=group.id)
+
+
+@login_required
+@require_POST
+def delete_study_group(request, group_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+
+    group = get_object_or_404(StudyGroup, pk=group_id, teacher=request.user)
+    name = group.name
+    group.delete()
+    messages.success(request, f"Группа «{name}» удалена.")
+    return redirect("study_groups")

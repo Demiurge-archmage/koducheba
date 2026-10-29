@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Управление пользователями — КодУчёба{% endblock %}
+{% block content %}
+<section style="margin-bottom:24px;">
+  <div class="eyebrow">Панель координатора</div>
+  <h1 style="font-size:clamp(2rem,4vw,2.8rem);">Управление пользователями</h1>
+  <p class="muted" style="max-width:800px;">Здесь можно изменить отображаемое имя и логин пользователя, а также назначить или снять права преподавателя. Снятие прав не удаляет его группы, модули или задачи. Защищённые аккаунты администраторов и координаторов нельзя менять из этой панели.</p>
+</section>
+<section class="card" style="margin-bottom:22px;">
+  <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
+    <div style="flex:1;min-width:220px;">
+      <label for="user-search" style="display:block;font-weight:700;margin-bottom:6px;">Поиск по логину или имени</label>
+      <input id="user-search" type="search" name="q" value="{{ query }}" placeholder="Например, ivan или Иван Петров" style="width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:#fff;">
+    </div>
+    <button class="button" type="submit">Найти</button>
+    {% if query %}<a class="button secondary" href="{% url 'coordinator_panel' %}">Сбросить</a>{% endif %}
+  </form>
+  <p class="muted" style="margin:12px 0 0;">Показано пользователей: {{ managed_users|length }}{% if total_matching_users > managed_users|length %} из {{ total_matching_users }}. Уточни поиск, чтобы найти остальных.{% endif %}</p>
+</section>
+<div style="display:grid;gap:16px;">
+{% for managed_user in managed_users %}
+  <section class="card" style="padding:20px;">
+    <div style="display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px;">
+      <div>
+        <h2 style="font-size:1.2rem;margin-bottom:5px;">{{ managed_user.full_name|default:managed_user.username }}</h2>
+        <div class="muted">ID: {{ managed_user.id }} · {% if managed_user.is_superuser %}Суперпользователь{% elif managed_user.is_teacher_coordinator %}Координатор{% elif managed_user.is_teacher %}Преподаватель{% else %}Ученик{% endif %}</div>
+      </div>
+      {% if managed_user.is_active %}<span class="status done">Активен</span>{% else %}<span class="status pending">Отключён</span>{% endif %}
+    </div>
+    {% if managed_user.is_superuser or managed_user.is_teacher_coordinator or managed_user.id == user.id %}
+      <div class="notice">Этот аккаунт защищён и не редактируется из панели координатора.</div>
+    {% else %}
+      <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;">
+        {% csrf_token %}<input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="update_name">
+        <div><label for="full-name-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Имя пользователя</label><input id="full-name-{{ managed_user.id }}" name="full_name" value="{{ managed_user.full_name }}" maxlength="100" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
+        <div><label for="username-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Логин</label><input id="username-{{ managed_user.id }}" name="username" value="{{ managed_user.username }}" maxlength="150" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
+        <div><button class="button" type="submit">Сохранить данные</button></div>
+      </form>
+      <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+        <div><strong>Права преподавателя</strong><div class="muted" style="font-size:.9rem;">{% if managed_user.is_teacher %}Пользователь может создавать модули и управлять своими группами.{% else %}Пользователь имеет доступ как ученик.{% endif %}</div></div>
+        <form method="post" onsubmit="return confirm('{% if managed_user.is_teacher %}Снять права преподавателя с {{ managed_user.username|escapejs }}?{% else %}Назначить {{ managed_user.username|escapejs }} преподавателем?{% endif %}');">{% csrf_token %}<input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="toggle_teacher"><button class="button {% if managed_user.is_teacher %}secondary{% endif %}" type="submit">{% if managed_user.is_teacher %}Снять права преподавателя{% else %}Назначить преподавателем{% endif %}</button></form>
+      </div>
+    {% endif %}
+  </section>
+{% empty %}
+  <section class="card"><h2>Пользователи не найдены</h2><p class="muted">Попробуй изменить поисковый запрос.</p></section>
+{% endfor %}
+</div>
+{% endblock %}

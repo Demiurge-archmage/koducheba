@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% block title %}Добавить задачу — КодУчёба{% endblock %}
+{% block head %}
+<style>
+    .help-panel { margin: 0 0 22px; }
+    .help-panel details { border: 1px solid var(--border); border-radius: 12px; background: #fff; margin: 10px 0; overflow: hidden; }
+    .help-panel summary { cursor: pointer; padding: 14px 16px; font-weight: 750; color: var(--text); background: #f8fafc; }
+    .help-panel details[open] summary { border-bottom: 1px solid var(--border); }
+    .help-content { padding: 15px 17px; }
+    .help-content p:last-child, .help-content ul:last-child { margin-bottom: 0; }
+    .help-content li { margin: 5px 0; }
+    .help-content pre, .sample-json { padding: 12px; background: #101827; color: #e5edf8; border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+    .field-help { margin: 6px 0 0; font-size: .91rem; color: var(--muted); }
+    .inline-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 18px 0 0; font-weight: 500; }
+    .inline-label input { width: auto; }
+    .quick-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
+    .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; background: white; color: var(--text); cursor: pointer; font: inherit; font-size: .9rem; }
+    .small-button:hover { background: #f1f5f9; }
+    .field-error { color: var(--danger); font-weight: 650; }
+    .required-note { font-size: .9rem; color: var(--muted); }
+</style>
+{% endblock %}
+{% block content %}
+<div class="narrow">
+    <a href="{% url 'view_module' module.id %}" class="muted" style="display:inline-flex; margin-bottom:20px;">← Вернуться к модулю</a>
+    <section class="card" style="background:linear-gradient(135deg,#fff 0%,#f0f2ff 100%);margin-bottom:22px;">
+        <div class="eyebrow">Конструктор курса</div>
+        <h1>Добавление задачи</h1>
+        <p class="muted" style="margin-bottom:0;">Модуль: <strong>{{ module.title }}</strong></p>
+    </section>
+
+    <section class="card help-panel" aria-labelledby="help-heading">
+        <h2 id="help-heading">Как устроена задача?</h2>
+        <p class="muted">Задача состоит из условия для ученика и автоматических проверок. Заполни обязательные поля, выбери способ проверки и добавь хотя бы один тест.</p>
+        <details open>
+            <summary>1. С чего начать — короткая инструкция</summary>
+            <div class="help-content">
+                <ol>
+                    <li>Придумай <strong>название</strong> и напиши <strong>условие</strong> так, как его увидит ученик.</li>
+                    <li>Выбери, что ученик должен написать: целую программу или функцию.</li>
+                    <li>Отметь языки, на которых разрешено отправлять решение.</li>
+                    <li>Добавь тесты: входные данные и правильный ответ для каждого случая.</li>
+                    <li>Нажми «Добавить задачу». Ученики будут получать баллы за пройденные тесты.</li>
+                </ol>
+                <p><strong>Важно:</strong> пример решения ученику здесь не нужен. Поле «Примеры и подсказки» предназначено для пояснений, форматов ввода/вывода или примеров из условия, а не для скрытых тестов.</p>
+            </div>
+        </details>
+        <details>
+            <summary>2. Как выбрать способ проверки?</summary>
+            <div class="help-content">
+                <p><strong>«Программа — сравнивать вывод»</strong> — ученик пишет программу целиком. Система передаёт ей текст из поля <code>input</code> через стандартный ввод и сравнивает напечатанный результат с <code>expected</code>.</p>
+                <p>Подходит, например, для задач «прочитай два числа и выведи их сумму». Если используешь тесты в JSON, поле «Ожидаемый вывод» можно оставить пустым.</p>
+                <p><strong>«Функция — сравнивать возвращаемое значение»</strong> — ученик пишет функцию с указанным именем. Система вызывает её с аргументами из <code>args</code> и сравнивает возвращённое значение с <code>expected</code>.</p>
+                <p>Подходит для задач вроде «реализуй <code>add_numbers(a, b)</code>, возвращающую сумму». Для этого режима обязательно задай тесты в JSON.</p>
+            </div>
+        </details>
+        <details>
+            <summary>3. Как составить тесты и что означает JSON?</summary>
+            <div class="help-content">
+                <p>JSON — это формат записи данных. В поле тестов нужно вставить список в квадратных скобках <code>[ ]</code>. Каждый тест — объект в фигурных скобках <code>{ }</code>. Между объектами ставится запятая. Имена полей и текстовые значения заключаются в двойные кавычки.</p>
+                <p><strong>Для режима «Программа»</strong> пример: программа получает строку <code>2 3</code> и должна напечатать <code>5</code>.</p>
+                <pre>[
+  {
+    "input": "2 3",
+    "expected": "5",
+    "visibility": "public",
+    "points": 1
+  },
+  {
+    "input": "10 -4",
+    "expected": "6",
+    "visibility": "hidden",
+    "points": 2
+  }
+]</pre>
+                <p><strong>Для режима «Функция»</strong> пример: функция <code>add_numbers(a, b)</code> должна вернуть сумму двух чисел.</p>
+                <pre>[
+  {
+    "args": [2, 3],
+    "expected": 5,
+    "visibility": "public",
+    "points": 1
+  },
+  {
+    "args": [-1, 1],
+    "expected": 0,
+    "visibility": "hidden",
+    "points": 2
+  }
+]</pre>
+                <p>В примерах выше у первого теста открытый результат, а второй проверяет дополнительный случай, который не раскрывается ученику.</p>
+                <div class="quick-examples">
+                    <button type="button" class="small-button" id="fill-program-example">Вставить пример для программы</button>
+                    <button type="button" class="small-button" id="fill-function-example">Вставить пример для функции</button>
+                </div>
+                <p class="field-help">Кнопка заменит содержимое поля тестов примером. Если ты уже вводил тесты, сначала скопируй их, чтобы не потерять.</p>
+            </div>
+        </details>
+        <details>
+            <summary>4. Открытые и скрытые тесты, баллы</summary>
+            <div class="help-content">
+                <ul>
+                    <li><code>visibility: "public"</code> — открытый тест. Ученик может видеть подробный результат проверки этого теста.</li>
+                    <li><code>visibility: "hidden"</code> — скрытый тест. Его входные данные и правильный ответ не показываются ученику.</li>
+                    <li><code>points</code> — целое число от <strong>1 до 100</strong>, вес теста. Например, <code>points: 2</code> даёт этому тесту вдвое больший вес, чем тесту с одним баллом.</li>
+                </ul>
+                <p>Добавляй разные случаи: обычные значения, ноль, отрицательные числа или пустой ввод — если они относятся к условию. Скрытые тесты помогают проверить решение на дополнительных случаях.</p>
+            </div>
+        </details>
+        <details>
+            <summary>5. Имя функции, параметры и тип результата</summary>
+            <div class="help-content">
+                <p>Эти настройки используются только в режиме «Функция».</p>
+                <ul>
+                    <li><strong>Имя функции</strong> — точное имя, которое ученик должен реализовать, например <code>add_numbers</code>.</li>
+                    <li><strong>Параметры</strong> — JSON-массив имён параметров, например <code>["a", "b"]</code>. Это описание сигнатуры для ученика; фактические значения каждого вызова задаются в <code>args</code> тестов.</li>
+                    <li><strong>Тип результата</strong> — тип возвращаемого значения: число, строка, логическое значение, массив, объект или <code>null</code>. «Любой JSON-тип» не ограничивает тип.</li>
+                    <li><strong>Для C#, Java и C++</strong> функция должна иметь статическую сигнатуру: типы параметров определяются кодом ученика. В C++ проверяющая обвязка выводит типы аргументов из первого теста; не используй в нём пустой массив, если ожидается типизированный вектор.</li>
+                </ul>
+                <p>Для примера с суммой укажи имя <code>add_numbers</code>, параметры <code>["a", "b"]</code>, тип результата «Число» и тесты с числовыми значениями без кавычек.</p>
+            </div>
+        </details>
+        <details>
+            <summary>6. Обратная связь ученику</summary>
+            <div class="help-content">
+                <p><strong>Подробная для открытых тестов</strong> — ученику показывается дополнительная информация о результатах открытых тестов. Скрытые тесты остаются скрытыми.</p>
+                <p><strong>Только статус прохождения тестов</strong> — ученик видит сводный статус без подробностей по каждому открытому тесту.</p>
+            </div>
+        </details>
+    </section>
+
+    <section class="card">
+        <form method="post">{% csrf_token %}
+            <div class="field">
+                <label for="title">Название задачи *</label>
+                <input id="title" name="title" maxlength="200" required value="{{ form_values.title|default:'' }}" placeholder="Например, Сумма двух чисел">
+                <p class="field-help">Короткое название, которое ученик увидит в списке задач.</p>
+            </div>
+            <div class="field">
+                <label for="description">Условие задачи *</label>
+                <textarea id="description" name="description" rows="5" required placeholder="Например: Напишите программу, которая получает два целых числа и выводит их сумму.">{{ form_values.description|default:'' }}</textarea>
+                <p class="field-help">Опиши, что нужно сделать, какие данные поступают и что требуется получить. Укажи ограничения, если они важны.</p>
+            </div>
+            <div class="field">
+                <label for="examples">Примеры и подсказки</label>
+                <textarea id="examples" name="examples" rows="4" placeholder="Например: Ввод: 2 3&#10;Вывод: 5">{{ form_values.examples|default:'' }}</textarea>
+                <p class="field-help">Необязательное пояснение для ученика. Это поле не заменяет автоматические тесты.</p>
+            </div>
+            <div class="field">
+                <label for="execution_mode">Способ проверки *</label>
+                <select id="execution_mode" name="execution_mode">
+                    <option value="program" {% if form_values.execution_mode != 'function' %}selected{% endif %}>Программа — сравнивать вывод</option>
+                    <option value="function" {% if form_values.execution_mode == 'function' %}selected{% endif %}>Функция — сравнивать возвращаемое значение</option>
+                </select>
+                <p class="field-help">Выбирай «Программа», если ученик должен читать ввод и печатать ответ. Выбирай «Функция», если ученик должен вернуть значение из функции.</p>
+            </div>
+            <div class="field">
+                <label>Разрешённые языки *</label>
+                <label class="inline-label"><input type="checkbox" name="allowed_languages" value="python" {% if not form_values or 'python' in allowed_languages %}checked{% endif %}> Python</label>
+                <label class="inline-label"><input type="checkbox" name="allowed_languages" value="javascript" {% if not form_values or 'javascript' in allowed_languages %}checked{% endif %}> JavaScript</label>
+                <label class="inline-label"><input type="checkbox" name="allowed_languages" value="csharp" {% if 'csharp' in allowed_languages %}checked{% endif %}> C#</label>
+                <label class="inline-label"><input type="checkbox" name="allowed_languages" value="java" {% if 'java' in allowed_languages %}checked{% endif %}> Java</label>
+                <label class="inline-label"><input type="checkbox" name="allowed_languages" value="cpp" {% if 'cpp' in allowed_languages %}checked{% endif %}> C++</label>
+                <p class="field-help">Отметь хотя бы один язык. Ученик сможет отправлять решение только на выбранных языках. Для C#, Java и C++ компиляция выполняется в изолированной среде.</p>
+            </div>
+
+            <div id="function-settings" class="card" style="padding:16px;margin-bottom:18px;">
+                <h3>Настройки функции</h3>
+                <p class="field-help" style="margin-bottom:16px;">Заполняются, если выбран режим «Функция».</p>
+                <div class="field">
+                    <label for="function_name">Имя функции</label>
+                    <input id="function_name" name="function_name" placeholder="Например, add_numbers" value="{{ form_values.function_name|default:'' }}">
+                    <p class="field-help">Имя должно совпадать с тем, которое ученик использует в своём решении.</p>
+                </div>
+                <div class="field">
+                    <label for="function_parameters">Имена параметров (JSON-массив строк)</label>
+                    <input id="function_parameters" name="function_parameters" value="{{ form_values.function_parameters|default:'[]' }}" placeholder='["a", "b"]'>
+                    <p class="field-help">Например, для <code>add_numbers(a, b)</code> укажи <code>["a", "b"]</code>. Квадратные скобки и двойные кавычки обязательны.</p>
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                    <label for="return_type">Тип результата</label>
+                    <select id="return_type" name="return_type">
+                        <option value="any" {% if not form_values.return_type or form_values.return_type == 'any' %}selected{% endif %}>Любой JSON-тип</option>
+                        <option value="number" {% if form_values.return_type == 'number' %}selected{% endif %}>Число</option>
+                        <option value="string" {% if form_values.return_type == 'string' %}selected{% endif %}>Строка</option>
+                        <option value="boolean" {% if form_values.return_type == 'boolean' %}selected{% endif %}>Логическое значение</option>
+                        <option value="array" {% if form_values.return_type == 'array' %}selected{% endif %}>Массив</option>
+                        <option value="object" {% if form_values.return_type == 'object' %}selected{% endif %}>Объект</option>
+                        <option value="null" {% if form_values.return_type == 'null' %}selected{% endif %}>null</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="field" id="expected-output-field">
+                <label for="expected_output">Ожидаемый вывод (для режима «Программа»)</label>
+                <textarea id="expected_output" name="expected_output" rows="3" placeholder="Например: 5">{{ form_values.expected_output|default:'' }}</textarea>
+                <p class="field-help">Используй это поле только для простого задания с одним тестом без JSON. Если ниже указан список тестов, ожидаемые ответы берутся из их поля <code>expected</code>.</p>
+            </div>
+            <div class="field">
+                <label for="test_cases_json">Тесты в JSON</label>
+                <textarea id="test_cases_json" name="test_cases_json" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder='Для программы: [{"input":"2 3", "expected":"5", "visibility":"public", "points":1}]'>{{ form_values.test_cases_json|default:'' }}</textarea>
+                <p class="field-help">Для режима «Программа» используй <code>input</code> (текст, передаваемый программе) и <code>expected</code> (ожидаемый вывод). Для режима «Функция» используй <code>args</code> (массив аргументов) и <code>expected</code> (возвращаемое значение). Каждый тест может содержать <code>visibility</code> — <code>public</code> или <code>hidden</code>, и <code>points</code> — целое число от 1 до 100.</p>
+                <p class="field-help">Допустимо от 1 до 50 тестов. Для режима «Функция» тесты обязательны. Для простого режима «Программа» можно вместо JSON указать один ожидаемый вывод в поле выше.</p>
+            </div>
+            <div class="field">
+                <label for="feedback_mode">Обратная связь ученику</label>
+                <select id="feedback_mode" name="feedback_mode">
+                    <option value="detailed" {% if form_values.feedback_mode != 'summary' %}selected{% endif %}>Подробная для открытых тестов</option>
+                    <option value="summary" {% if form_values.feedback_mode == 'summary' %}selected{% endif %}>Только статус прохождения тестов</option>
+                </select>
+            </div>
+            <div class="actions">
+                <button class="button" type="submit">Добавить задачу →</button>
+                <a class="button secondary" href="{% url 'view_module' module.id %}">Отмена</a>
+            </div>
+        </form>
+    </section>
+</div>
+<script>
+(() => {
+    const mode = document.getElementById('execution_mode');
+    const settings = document.getElementById('function-settings');
+    const expectedField = document.getElementById('expected-output-field');
+    const expected = document.getElementById('expected_output');
+    const tests = document.getElementById('test_cases_json');
+    const programExample = '[\n  {\n    "input": "2 3",\n    "expected": "5",\n    "visibility": "public",\n    "points": 1\n  },\n  {\n    "input": "10 -4",\n    "expected": "6",\n    "visibility": "hidden",\n    "points": 2\n  }\n]';
+    const functionExample = '[\n  {\n    "args": [2, 3],\n    "expected": 5,\n    "visibility": "public",\n    "points": 1\n  },\n  {\n    "args": [-1, 1],\n    "expected": 0,\n    "visibility": "hidden",\n    "points": 2\n  }\n]';
+    function update() {
+        const isFunction = mode.value === 'function';
+        settings.hidden = !isFunction;
+        expectedField.hidden = isFunction;
+        expected.required = !isFunction && !tests.value.trim();
+        tests.placeholder = isFunction
+            ? '[{"args":[2,3],"expected":5,"visibility":"public","points":1}]'
+            : '[{"input":"2 3","expected":"5","visibility":"public","points":1}]';
+    }
+    document.getElementById('fill-program-example').addEventListener('click', () => {
+        mode.value = 'program';
+        tests.value = programExample;
+        update();
+        tests.focus();
+    });
+    document.getElementById('fill-function-example').addEventListener('click', () => {
+        mode.value = 'function';
+        document.getElementById('function_name').value = 'add_numbers';
+        document.getElementById('function_parameters').value = '["a", "b"]';
+        document.getElementById('return_type').value = 'number';
+        tests.value = functionExample;
+        update();
+        tests.focus();
+    });
+    mode.addEventListener('change', update);
+    tests.addEventListener('input', update);
+    update();
+})();
+</script>
+{% endblock %}

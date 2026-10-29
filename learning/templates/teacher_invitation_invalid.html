@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Приглашение недействительно — КодУчёба{% endblock %}
+{% block content %}
+<div class="narrow"><section class="card">
+  <h1 style="font-size:clamp(2rem,4vw,2.7rem);">Приглашение недействительно</h1>
+  <p>Ссылка могла истечь, уже быть использована или быть отменена администратором. Попросите администратора создать новое приглашение.</p>
+  <div class="actions"><a class="button" href="{% url 'index' %}">На главную</a><a class="button secondary" href="{% url 'login' %}">Войти</a></div>
+</section></div>
+{% endblock %}
