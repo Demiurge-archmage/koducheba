@@ -760,6 +760,34 @@ def _task_form_context(task, module=None):
     }
 
 
+def _add_task_context(module, *, allowed_languages=None):
+    """Контекст пустой формы новой задачи: все переменные шаблона заданы явно,
+    чтобы Django не падал с VariableDoesNotExist при GET-запросе."""
+    defaults = {
+        "title": "",
+        "description": "",
+        "examples": "",
+        "execution_mode": Task.EXECUTION_PROGRAM,
+        "function_name": "",
+        "function_parameters": "[]",
+        "return_type": "any",
+        "feedback_mode": Task.FEEDBACK_DETAILED,
+        "expected_output": "",
+        "test_cases_json": "",
+        "quiz_json": "",
+    }
+    return {
+        "module": module,
+        "task": None,
+        "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"],
+        "form_values": defaults,
+        "test_cases_json": "",
+        "quiz_json": "",
+        "expected_output": "",
+        "function_parameters_json": "[]",
+    }
+
+
 # Создание модуля
 @login_required
 def create_module(request):
@@ -796,12 +824,7 @@ def add_task(request, module_id):
         return denied
     module = owned_module_or_404(request, module_id)
     if request.method != "POST":
-        return render(request, "add_task.html", {
-            "module": module,
-            "allowed_languages": ["python", "javascript", "csharp", "java", "cpp"],
-            "form_values": None,
-            "quiz_json": "",
-        })
+        return render(request, "add_task.html", _add_task_context(module))
 
     title = request.POST.get("title", "").strip()
     description = request.POST.get("description", "").strip()
@@ -834,7 +857,10 @@ def add_task(request, module_id):
             raise ValueError("Параметры функции должны быть JSON-списком строк.")
     except (ValueError, json.JSONDecodeError) as exc:
         messages.error(request, str(exc))
-        return render(request, "add_task.html", {"module": module, "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"], "form_values": request.POST, "quiz_json": request.POST.get("quiz_json", "")})
+        context = _add_task_context(module, allowed_languages=allowed_languages)
+        context["form_values"] = request.POST
+        context["quiz_json"] = request.POST.get("quiz_json", "")
+        return render(request, "add_task.html", context)
 
     task = Task.objects.create(
         title=title, description=description, examples=examples, module=module,
