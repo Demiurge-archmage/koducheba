@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load notification_tags %}
 
 {% block title %}{{ task.title }} — КодУчёба{% endblock %}
 
@@ -131,6 +132,46 @@ int main() {
         <p id="results-summary" class="muted"></p>
         <div id="results-list"></div>
     </section>
+
+    {% if quiz_questions %}
+    <section id="quiz-section" class="card quiz-card" aria-live="polite">
+        <div class="section-heading">
+            <div>
+                <h2>Тестовый бланк</h2>
+                <p class="muted" style="margin: 0;">Теория по теме задания. Бланк открывается после успешного решения задачи.</p>
+            </div>
+            <span id="quiz-score-badge" class="status pending">{% if quiz_submission %}{{ quiz_submission.score }} из {{ quiz_submission.max_score }}{% else %}Не пройден{% endif %}</span>
+        </div>
+
+        {% if not quiz_unlocked %}
+            <p id="quiz-locked-note" class="quiz-locked">🔒 Сначала решите задачу — и тестовый бланк откроется прямо здесь.</p>
+        {% endif %}
+
+        <div id="quiz-body" {% if not quiz_unlocked %}hidden{% endif %}>
+            <form id="quiz-form" autocomplete="off">
+                {% csrf_token %}
+                {% for question in quiz_questions %}
+                    <div class="quiz-question" data-question-id="{{ question.pk }}">
+                        <p class="quiz-question-text">{{ forloop.counter }}. {{ question.text }} <span class="muted" style="font-weight:500;">({{ question.points }} {% if question.points == 1 %}балл{% elif question.points >= 5 %}баллов{% else %}балла{% endif %})</span></p>
+                        {% for option in question.options %}
+                            <label class="quiz-option" data-option-index="{{ forloop.counter0 }}" data-correct="{% if quiz_answer_key %}{% if forloop.counter0 == quiz_answer_key|get_item:question.pk %}1{% else %}0{% endif %}{% endif %}">
+                                <input type="radio" name="quiz_{{ question.pk }}" value="{{ forloop.counter0 }}">
+                                <span>{{ option }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+                <div class="actions">
+                    <button id="quiz-submit-button" class="button" type="submit">Отправить ответы</button>
+                </div>
+            </form>
+            <p id="quiz-result" class="quiz-result" hidden></p>
+        </div>
+    </section>
+
+    {{ quiz_answer_key|json_script:"quiz-answer-key" }}
+    {% if quiz_submission %}{{ quiz_submission.answers|json_script:"quiz-answers-prev" }}{% endif %}
+    {% endif %}
 </div>
 {% endblock %}
 
@@ -200,7 +241,7 @@ int main() {
 
     const languageInput = document.getElementById("language");
 
-    const renderResults = data => {
+    let renderResults = data => {
         const results = Array.isArray(data.results) ? data.results : [];
         const passedCount = results.filter(item => item.passed).length;
         resultsTitle.textContent = data.all_passed ? "Все проверки пройдены" : "Есть ошибки";
@@ -287,6 +328,97 @@ int main() {
             codeInput.setRangeText("    ", start, end, "end");
         }
     });
+
+    // Тестовый бланк: отправка ответов и подсветка результатов.
+    const quizSection = document.getElementById("quiz-section");
+    const quizBody = document.getElementById("quiz-body");
+    const quizLockedNote = document.getElementById("quiz-locked-note");
+    const quizForm = document.getElementById("quiz-form");
+    const quizSubmitButton = document.getElementById("quiz-submit-button");
+    const quizResult = document.getElementById("quiz-result");
+    const quizScoreBadge = document.getElementById("quiz-score-badge");
+
+    const paintQuizAnswers = (answers) => {
+        document.querySelectorAll(".quiz-question").forEach(block => {
+            const chosen = answers[String(block.dataset.questionId)];
+            if (chosen === undefined || chosen === null) return;
+            const input = block.querySelector('input[value="' + chosen + '"]');
+            if (input) input.checked = true;
+        });
+    };
+
+    const markQuizOptions = (answers, key) => {
+        document.querySelectorAll(".quiz-question").forEach(block => {
+            const correctIndex = key ? key[block.dataset.questionId] : undefined;
+            block.querySelectorAll(".quiz-option").forEach(label => {
+                label.classList.remove("correct", "wrong");
+                const optionIndex = Number(label.dataset.optionIndex);
+                const chosen = Number(answers[block.dataset.questionId]) === optionIndex;
+                if (chosen && correctIndex !== undefined) {
+                    label.classList.add(optionIndex === Number(correctIndex) ? "correct" : "wrong");
+                } else if (!chosen && optionIndex === Number(correctIndex)) {
+                    label.classList.add("correct");
+                }
+            });
+        });
+    };
+
+    if (quizSection && quizForm) {
+        let quizKey = {};
+        try {
+            quizKey = JSON.parse(document.getElementById("quiz-answer-key").textContent);
+        } catch (_) { quizKey = {}; }
+        const teacherView = Object.keys(quizKey).length > 0;
+
+        {% if quiz_submission %}
+        const previousAnswers = JSON.parse(document.getElementById("quiz-answers-prev").textContent);
+        paintQuizAnswers(previousAnswers);
+        markQuizOptions(previousAnswers, teacherView ? quizKey : null);
+        {% endif %}
+
+        quizForm.addEventListener("submit", async event => {
+            event.preventDefault();
+            const answers = {};
+            new FormData(quizForm).forEach((value, name) => {
+                if (name.startsWith("quiz_")) answers[name.slice(5)] = Number(value);
+            });
+            const total = document.querySelectorAll(".quiz-question").length;
+            if (Object.keys(answers).length < total) {
+                window.alert("Ответьте на все вопросы бланка (" + Object.keys(answers).length + " из " + total + ").");
+                return;
+            }
+            quizSubmitButton.disabled = true;
+            quizResult.hidden = false;
+            quizResult.textContent = "Отправляем ответы…";
+            try {
+                const data = await sendJson("{% url 'submit_quiz' task.id %}", { answers });
+                quizResult.textContent = "Результат: " + data.score + " из " + data.max_score + " баллов. " +
+                    (data.passed ? "Бланк пройден полностью." : "Ответьте на остальные вопросы — бланк можно пересдать.");
+                if (quizScoreBadge) {
+                    quizScoreBadge.textContent = data.score + " из " + data.max_score;
+                    quizScoreBadge.className = "status " + (data.passed ? "done" : "pending");
+                }
+                markQuizOptions(answers, teacherView ? quizKey : null);
+            } catch (error) {
+                quizResult.textContent = error.message;
+            } finally {
+                quizSubmitButton.disabled = false;
+            }
+        });
+    }
+
+    // Разблокировка бланка сразу после успешной проверки решения — без перезагрузки страницы.
+    const unlockQuiz = () => {
+        if (!quizBody || quizBody.hidden === false) return;
+        quizBody.hidden = false;
+        if (quizLockedNote) quizLockedNote.remove();
+    };
+
+    const originalRenderResults = renderResults;
+    renderResults = data => {
+        originalRenderResults(data);
+        if (data.all_passed && data.new_completion) unlockQuiz();
+    };
 })();
 </script>
 {% endblock %}

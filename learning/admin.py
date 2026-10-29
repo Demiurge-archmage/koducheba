@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission
+from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, QuizQuestion, QuizSubmission
 
 
 @admin.register(User)
@@ -88,6 +88,28 @@ class TestCaseInline(admin.TabularInline):
     extra = 0
 
 
+class QuizQuestionInline(admin.TabularInline):
+    model = QuizQuestion
+    extra = 0
+    fields = ("order", "text", "options", "correct_option", "points")
+
+
+@admin.register(QuizQuestion)
+class QuizQuestionAdmin(admin.ModelAdmin):
+    list_display = ("task", "order", "text", "correct_option", "points")
+    list_filter = ("task__module", "task")
+    search_fields = ("text", "task__title")
+    ordering = ("task", "order")
+
+
+@admin.register(QuizSubmission)
+class QuizSubmissionAdmin(admin.ModelAdmin):
+    list_display = ("user", "task", "score", "max_score", "passed", "created_at")
+    list_filter = ("passed", "created_at")
+    search_fields = ("user__username", "task__title")
+    readonly_fields = ("answers", "score", "max_score", "passed", "created_at")
+
+
 @admin.register(Submission)
 class SubmissionAdmin(admin.ModelAdmin):
     list_display = ("id", "user", "task", "language", "status", "score", "max_score", "created_at")
@@ -97,7 +119,7 @@ class SubmissionAdmin(admin.ModelAdmin):
 
 
 # Extend the existing task admin with the new structured tests.
-TaskAdmin.inlines = [TestCaseInline]
+TaskAdmin.inlines = [TestCaseInline, QuizQuestionInline]
 TaskAdmin.list_display = ("title", "module", "execution_mode", "order")
 
 

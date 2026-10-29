@@ -404,6 +404,11 @@ def task_editor(request, task_id):
             "quiz_questions": quiz_questions,
             "quiz_submission": quiz_submission,
             "quiz_unlocked": solved,
+            # Правильные ответы видимы только тем, кто сам составляет бланк (преподаватель),
+            # чтобы ученик не мог подсмотреть их в исходном HTML страницы.
+            "quiz_answer_key": {
+                question.pk: question.correct_option for question in quiz_questions
+            } if (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser) else {},
         },
     )
 
