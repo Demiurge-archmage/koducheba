@@ -48,6 +48,9 @@
             --trigger-hover: #f8faff;
             --trigger-border: #c7d2fe;
             --dropdown-bg: #ffffff;
+            --hero-gradient: linear-gradient(135deg, #fff 0%, #f0f2ff 100%);
+            --track-bg: #e9edf5;
+            --panel-bg: #fbfbff;
             --shadow: 0 12px 32px rgba(26, 38, 62, .07);
             --radius: 18px;
         }
@@ -90,6 +93,9 @@
             --trigger-hover: #17213a;
             --trigger-border: #3a4a70;
             --dropdown-bg: #121a2b;
+            --hero-gradient: linear-gradient(135deg, #121a2b 0%, #17213a 100%);
+            --track-bg: #24314b;
+            --panel-bg: #17213a;
             --shadow: 0 12px 32px rgba(0, 0, 0, .45);
         }
         * { box-sizing: border-box; }
@@ -218,7 +224,14 @@
         .result-card.fail { border-color: var(--danger-border); background: var(--danger-card); }
         .result-card pre { margin: 6px 0 10px; padding: 9px; border-radius: 8px; background: var(--code-inline); }
         .notice { border-left: 4px solid #f59e0b; padding: 12px 15px; border-radius: 0 10px 10px 0; background: var(--warning-bg); color: var(--warning-text); }
+        /* Общие классы для светлых фрагментов страниц — в тёмной теме перекрашиваются ниже. */
+        .hero-card { background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%); }
+        .progress-track { background: #e9edf5; }
+        details.soft-panel { background: #fbfbff; }
         /* Оформление страниц, где локально заданы светлые цвета (справочные панели, бланки тестов). */
+        [data-theme="dark"] .hero-card, body[data-theme="dark"] .hero-card { background: var(--hero-gradient); }
+        [data-theme="dark"] .progress-track, body[data-theme="dark"] .progress-track { background: var(--track-bg); }
+        [data-theme="dark"] details.soft-panel, body[data-theme="dark"] details.soft-panel { background: var(--panel-bg); border-color: var(--border); }
         [data-theme="dark"] .help-panel details,
         body[data-theme="dark"] .help-panel details,
         [data-theme="dark"] .execution-help details,
@@ -227,6 +240,8 @@
         body[data-theme="dark"] .help-panel summary,
         [data-theme="dark"] .execution-help summary,
         body[data-theme="dark"] .execution-help summary { background: var(--surface-alt); color: var(--text); }
+        [data-theme="dark"] .small-button, body[data-theme="dark"] .small-button { background: var(--surface); }
+        [data-theme="dark"] .small-button:hover, body[data-theme="dark"] .small-button:hover { background: var(--hover); }
         [data-theme="dark"] .quiz-option, body[data-theme="dark"] .quiz-option { background: var(--surface); border-color: var(--border); color: var(--text); }
         [data-theme="dark"] .quiz-option:hover, body[data-theme="dark"] .quiz-option:hover { background: var(--hover); }
         [data-theme="dark"] .quiz-result, body[data-theme="dark"] .quiz-result { background: var(--surface-alt); border-color: var(--border); color: var(--text); }
@@ -241,7 +256,6 @@
             .task-row .button { width: 100%; }
         }
     </style>
-    {% block head %}{% endblock %}
 </head>
 <body data-theme="{{ theme_resolved }}">
 <header class="site-header">
@@ -267,7 +281,7 @@
                         <form method="post" action="{% url 'set_theme' %}" class="theme-form">
                             {% csrf_token %}
                             <input type="hidden" name="mode" value="{{ theme_next_mode }}">
-                            <button type="submit" class="theme-button" aria-label="Переключить оформление: сейчас {{ theme_mode_label|lower }}. Доступные варианты: светлое, тёмное и авто.">
+                            <button type="submit" class="theme-button" aria-label="Переключить оформление: сейчас {{ theme_mode_label|lower }}. Доступные варианты: светлое и тёмное.">
                                 <span class="menu-icon" aria-hidden="true">{{ theme_icon }}</span>
                                 <span>Оформление</span>
                                 <span class="theme-state">{{ theme_mode_label }}</span>
@@ -299,27 +313,27 @@
 </main>
 <footer class="site-footer">Учитесь писать код шаг за шагом.</footer>
 <script>
-    // Переключение оформления. Режим хранится в localStorage и дублируется в
-    // cookie ui_theme, поэтому сервер может отрисовать нужную тему сразу.
+    // Переключение оформления (светлая/тёмная тема). Режим хранится в
+    // localStorage и дублируется в cookie ui_theme, поэтому сервер может
+    // отрисовать нужную тему сразу. «Авто» больше нет: по умолчанию светлая.
     (function () {
         var root = document.documentElement;
         var STORAGE_KEY = "theme";
         var COOKIE_NAME = "ui_theme";
-        var MODES = ["light", "dark", "auto"];
-        var LABELS = { light: "Светлое", dark: "Тёмное", auto: "Авто" };
-        var ICONS = { light: "☀️", dark: "🌙", auto: "🌗" };
-        var media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+        var MODES = ["light", "dark"];
+        var LABELS = { light: "Светлое", dark: "Тёмное" };
+        var ICONS = { light: "☀️", dark: "🌙" };
 
         function readStored() {
             var value = null;
             try { value = localStorage.getItem(STORAGE_KEY); } catch (e) {}
-            return MODES.indexOf(value) === -1 ? "auto" : value;
+            // Ранее сохранённый режим "auto" больше не поддерживается.
+            if (value === "auto") value = "light";
+            return MODES.indexOf(value) === -1 ? "light" : value;
         }
 
-        function resolved(mode) {
-            if (mode === "dark") return "dark";
-            if (mode === "light") return "light";
-            return media && media.matches ? "dark" : "light";
+        function nextMode(mode) {
+            return mode === "dark" ? "light" : "dark";
         }
 
         function writeCookie(mode) {
@@ -331,16 +345,15 @@
 
         function paint(mode) {
             root.dataset.themeMode = mode;
-            root.dataset.theme = resolved(mode);
+            root.dataset.theme = mode;
             var buttons = document.querySelectorAll(".theme-button");
             for (var i = 0; i < buttons.length; i++) {
                 var icon = buttons[i].querySelector(".menu-icon");
                 var state = buttons[i].querySelector(".theme-state");
                 var hidden = buttons[i].parentNode.querySelector("input[name=mode]");
-                var next = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
                 if (icon) icon.textContent = ICONS[mode];
                 if (state) state.textContent = LABELS[mode];
-                if (hidden) hidden.value = next;
+                if (hidden) hidden.value = nextMode(mode);
                 buttons[i].setAttribute("aria-label", "Оформление: " + LABELS[mode].toLowerCase() + ", нажмите для переключения");
             }
         }
@@ -348,19 +361,13 @@
         var mode = readStored();
         paint(mode);
 
-        if (media && media.addEventListener) {
-            media.addEventListener("change", function () {
-                if (root.dataset.themeMode === "auto") paint("auto");
-            });
-        }
-
         // Синхронизация выбора с формой: клик по кнопке меняет тему мгновенно,
         // затем форма уходит на сервер POST-запросом с CSRF-токеном.
         document.addEventListener("submit", function (event) {
             var form = event.target.closest ? event.target.closest(".theme-form") : null;
             if (!form) return;
             var input = form.querySelector("input[name=mode]");
-            var next = input ? input.value : "auto";
+            var next = input ? input.value : "light";
             if (MODES.indexOf(next) === -1) return;
             try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
             writeCookie(next);

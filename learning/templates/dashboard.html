@@ -3,7 +3,7 @@
 {% block title %}Учебные модули — КодУчёба{% endblock %}
 
 {% block content %}
-<section class="card" style="background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%); margin-bottom: 28px;">
+<section class="card hero-card" style="margin-bottom: 28px;">
     <div class="eyebrow">Личный кабинет</div>
     <div class="section-heading" style="align-items: center; margin-bottom: 0;">
         <div>
@@ -34,12 +34,12 @@
         <button class="button" type="submit">Загрузить JSON</button>
     </form>
 
-    <details style="margin-top: 22px; border: 1px solid var(--border, #e5e7eb); border-radius: 14px; padding: 16px 18px; background: #fbfbff;">
+    <details class="soft-panel" style="margin-top: 22px; border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px;">
         <summary style="cursor: pointer; font-weight: 700; color: var(--primary, #6256d9);">
             Посмотреть пример JSON-файла модуля
         </summary>
         <p class="muted" style="margin: 12px 0;">Файл описывает весь модуль: название, описание и список задач (<code>tasks</code>). У каждой задачи можно указать способ проверки (<code>execution_mode</code>: <code>program</code> или <code>function</code>), разрешённые языки, автотесты (<code>test_cases</code>) и необязательный <strong>тестовый бланк</strong> (<code>quiz_questions</code>) — теоретические вопросы, которые ученик пройдёт после решения задачи.</p>
-        <pre style="overflow-x: auto; padding: 16px; border-radius: 10px; background: #171827; color: #f3f4ff; font-size: .88rem; line-height: 1.55; white-space: pre;"><code>{
+        <pre style="overflow-x: auto; padding: 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font-size: .88rem; line-height: 1.55; white-space: pre;"><code>{
   "title": "Основы Python: переменные",
   "description": "Знакомство с переменными и выводом данных.",
   "tasks": [
@@ -132,7 +132,7 @@
                 <span class="muted">Выполнено {{ progress.completed }} из {{ progress.total }} задач</span>
                 <strong>{{ progress.percent|floatformat:0 }}%</strong>
             </div>
-            <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent|floatformat:0 }}" style="height: 8px; border-radius: 999px; background: #e9edf5; overflow: hidden;">
+            <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent|floatformat:0 }}" class="progress-track" style="height: 8px; border-radius: 999px; overflow: hidden;">
                 <div style="height: 100%; width: {{ progress.percent }}%; max-width: 100%; background: var(--primary); border-radius: inherit;"></div>
             </div>
             {% endwith %}

@@ -14,7 +14,7 @@
                 <span class="muted">Выполнено {{ progress.completed }} из {{ progress.total }} задач</span>
                 <strong>{{ progress.percent|floatformat:0 }}%</strong>
             </div>
-            <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent|floatformat:0 }}" style="height: 8px; border-radius: 999px; background: #e9edf5; overflow: hidden;">
+            <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent|floatformat:0 }}" class="progress-track" style="height: 8px; border-radius: 999px; overflow: hidden;">
                 <div style="height: 100%; width: {{ progress.percent }}%; max-width: 100%; background: var(--primary); border-radius: inherit;"></div>
             </div>
             {% endwith %}

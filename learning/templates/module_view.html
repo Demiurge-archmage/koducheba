@@ -31,7 +31,7 @@
         <strong>Прогресс модуля</strong>
         <span>{{ progress.completed }} из {{ progress.total }} задач · {{ progress.percent }}%</span>
     </div>
-    <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}" style="height: 10px; border-radius: 999px; background: #e9edf5; overflow: hidden;">
+    <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}" class="progress-track" style="height: 10px; border-radius: 999px; overflow: hidden;">
         <div style="height: 100%; width: {{ progress.percent }}%; max-width: 100%; background: var(--primary); border-radius: inherit; transition: width .25s ease;"></div>
     </div>
     <p class="muted" style="font-size: .88rem; margin: 8px 0 0;">Задача засчитывается после успешного прохождения всех настроенных тестов.</p>
@@ -53,9 +53,9 @@
                 <a class="button secondary" href="{% url 'add_task' module.id %}">Заполнить форму вручную</a>
             </div>
         </form>
-        <details style="margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: #fbfbff;">
+        <details class="soft-panel" style="margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;">
             <summary style="cursor: pointer; font-weight: 700; color: var(--primary);">Пример файла задачи</summary>
-            <pre style="overflow-x: auto; margin: 12px 0 0; padding: 14px; border-radius: 10px; background: #171827; color: #f3f4ff; font-size: .86rem; line-height: 1.55; white-space: pre;"><code>{
+            <pre style="overflow-x: auto; margin: 12px 0 0; padding: 14px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font-size: .86rem; line-height: 1.55; white-space: pre;"><code>{
   "title": "Сумма двух чисел",
   "description": "Реализуйте функцию add_numbers(a, b), возвращающую сумму двух чисел.",
   "examples": "add_numbers(2, 3) = 5",

@@ -6,11 +6,9 @@ from django.db import models
 class User(AbstractUser):
     THEME_LIGHT = "light"
     THEME_DARK = "dark"
-    THEME_AUTO = "auto"
     THEME_CHOICES = [
         (THEME_LIGHT, "Светлое"),
         (THEME_DARK, "Тёмное"),
-        (THEME_AUTO, "Авто (как в системе)"),
     ]
 
     full_name = models.CharField(max_length=100)
