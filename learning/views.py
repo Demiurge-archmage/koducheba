@@ -17,7 +17,7 @@ from django.contrib.auth import authenticate, login, logout, password_validation
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -704,10 +704,14 @@ def _save_task_tests(task, tests, execution_mode):
     task.user_progress.update(completed=False, completed_at=None)
 
 
-def _validate_quiz_questions(parsed, *, label="Тестовый бланк"):
-    """Проверяет список вопросов бланка; используется формой задачи и импортом JSON."""
-    if not isinstance(parsed, list) or len(parsed) > 20:
-        raise ValueError(f"{label} должен быть JSON-списком от 1 до 20 вопросов.")
+def _validate_quiz_questions(parsed, *, label="Тестовый бланк", allow_empty=False):
+    """Проверяет список вопросов бланка; используется формой задачи и импортом JSON.
+
+    allow_empty=True нужен для импорта из файла: пустой список означает «бланка нет».
+    """
+    if not isinstance(parsed, list) or (not parsed and not allow_empty) or len(parsed) > 20:
+        limit = "от 0 до 20" if allow_empty else "от 1 до 20"
+        raise ValueError(f"{label} должен быть JSON-списком {limit} вопросов.")
     questions = []
     for index, item in enumerate(parsed, start=1):
         if not isinstance(item, dict):
@@ -869,6 +873,16 @@ def add_task(request, module_id):
     if request.method != "POST":
         return render(request, "add_task.html", _add_task_context(module))
 
+    # Загрузка задачи целиком из JSON-файла: файл заполняет форму, преподаватель может всё поправить.
+    uploaded_file = request.FILES.get("task_file")
+    if uploaded_file:
+        try:
+            task_title = _apply_task_form_payload(request, _read_json_upload(uploaded_file))
+            messages.success(request, f'Файл загружен: поля формы заполнены описанием задачи «{task_title}». Проверьте их и нажмите «Добавить задачу».')
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError) as exc:
+            messages.error(request, f"Не удалось прочитать файл задачи: {exc}")
+        return render(request, "add_task.html", {**_add_task_context(module), "form_values": request.POST, "quiz_json": request.POST.get("quiz_json", "")})
+
     title = request.POST.get("title", "").strip()
     description = request.POST.get("description", "").strip()
     examples = request.POST.get("examples", "")
@@ -919,16 +933,74 @@ def add_task(request, module_id):
 
 
 # Импорт учебных материалов из JSON (модуля целиком или одной задачи в модуль)
-def _read_upload(request):
-    """Безопасно читает загруженный .json файл: проверка расширения, размера и кодировки."""
-    uploaded_file = request.FILES.get("module_file") or request.FILES.get("task_file")
-    if not uploaded_file or not uploaded_file.name:
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+
+
+def _read_json_upload(uploaded_file):
+    """Безопасно разбирает загруженный .json файл: расширение, размер, кодировка, синтаксис."""
+    if not uploaded_file or not getattr(uploaded_file, "name", ""):
         raise ValueError("Файл не выбран")
     if not uploaded_file.name.lower().endswith(".json"):
         raise ValueError("Пожалуйста, загрузите файл в формате JSON")
-    if uploaded_file.size > 2 * 1024 * 1024:
+    if uploaded_file.size > MAX_UPLOAD_BYTES:
         raise ValueError("Размер файла не должен превышать 2 МБ")
-    return json.load(uploaded_file)
+    raw = uploaded_file.read()
+    if isinstance(raw, bytes):
+        try:
+            raw = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Файл должен быть сохранён в кодировке UTF-8") from exc
+    if not raw.strip():
+        raise ValueError("Файл пуст")
+    return json.loads(raw)
+
+
+def _read_upload(request):
+    """Безопасно читает загруженный .json файл (модуль или задача) из формы."""
+    return _read_json_upload(request.FILES.get("module_file") or request.FILES.get("task_file"))
+
+
+def _apply_task_form_payload(request, task_data):
+    """Заполняет поля формы задачи из загруженного JSON-описания.
+
+    Описания задач принимаются в двух видах: плоский объект (как элемент tasks в
+    импорте модуля) и обёртка с одним полем task. Проверяются те же правила, что и
+    при импорте модуля из файла, поэтому ошибка валидации превращается в сообщение
+    под формой, а не в «500» на странице. Поле «Ожидаемый вывод» заполняется только
+    для простых задач с одним тестом.
+    """
+    if isinstance(task_data, dict) and "tasks" in task_data:
+        raise ValueError("Этот файл описывает целый модуль. Загрузите файл с описанием одной задачи.")
+    payload = task_data.get("task") if isinstance(task_data, dict) and "task" in task_data else task_data
+    validated = _validate_task_payload(payload)
+    tests = []
+    for case in validated["test_cases"]:
+        key = "args" if validated["execution_mode"] == Task.EXECUTION_FUNCTION else "input"
+        tests.append({key: case.get(key, [] if key == "args" else ""), "expected": case["expected"],
+                      "visibility": case.get("visibility", TestCase.VISIBILITY_PUBLIC),
+                      "points": case.get("points", 1)})
+    expected_output = ""
+    if validated["execution_mode"] == Task.EXECUTION_PROGRAM and len(tests) == 1:
+        expected_value = tests[0]["expected"]
+        expected_output = expected_value if isinstance(expected_value, str) else ""
+
+    fields = {
+        "title": validated["title"],
+        "description": validated["description"],
+        "examples": validated["examples"],
+        "execution_mode": validated["execution_mode"],
+        "function_name": validated["function_name"],
+        "return_type": validated["return_type"],
+        "feedback_mode": validated["feedback_mode"],
+        "expected_output": expected_output,
+    }
+    for name, value in fields.items():
+        request.POST[name] = value
+    request.POST["function_parameters"] = json.dumps(validated["function_parameters"], ensure_ascii=False)
+    request.POST["test_cases_json"] = json.dumps(tests, ensure_ascii=False, indent=2) if tests else ""
+    request.POST["quiz_json"] = json.dumps(validated["quiz_questions"], ensure_ascii=False, indent=2) if validated["quiz_questions"] else ""
+    request.POST.setlist("allowed_languages", validated["allowed_languages"])
+    return fields["title"]
 
 
 def _validate_task_payload(task_data, *, index=None):
@@ -977,7 +1049,7 @@ def _validate_task_payload(task_data, *, index=None):
     if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
         raise ValueError(f"{where}недопустимый feedback_mode")
     # Бланк необязателен: пустой список означает «бланка нет», всё остальное проходит ту же валидацию, что и форма.
-    validated_quiz = _validate_quiz_questions(quiz_questions, label=f"{where}тестовый бланк") if quiz_questions else []
+    validated_quiz = _validate_quiz_questions(quiz_questions, label=f"{where}тестовый бланк", allow_empty=True)
 
     return {
         "title": task_title.strip(),
@@ -1087,6 +1159,62 @@ def upload_json(request):
     return redirect("dashboard")
 
 
+def _task_export_payload(task):
+    """Собирает полное описание задачи в формате, который можно снова импортировать."""
+    cases = list(task.cases.all())
+    test_cases = []
+    for case in cases:
+        item = {"expected": case.expected_value, "visibility": case.visibility, "points": case.points}
+        key = "args" if task.execution_mode == Task.EXECUTION_FUNCTION else "input"
+        item[key] = case.input_data
+        test_cases.append(item)
+    if not test_cases and task.test_cases:
+        # Старые задачи без TestCase-строк: выгружаем то, что лежит в legacy-поле.
+        test_cases = [case for case in task.test_cases if isinstance(case, dict)]
+
+    payload = {
+        "title": task.title,
+        "description": task.description,
+        "examples": task.examples,
+        "execution_mode": task.execution_mode,
+        "allowed_languages": task.allowed_languages or ["python"],
+        "return_type": task.return_type,
+        "feedback_mode": task.feedback_mode,
+        "order": task.order,
+        "test_cases": test_cases,
+    }
+    if task.execution_mode == Task.EXECUTION_FUNCTION:
+        payload["function_name"] = task.function_name
+        payload["function_parameters"] = task.function_parameters or []
+    questions = list(task.quiz_questions.all())
+    if questions:
+        payload["quiz_questions"] = [
+            {"text": q.text, "options": q.options, "correct_option": q.correct_option, "points": q.points}
+            for q in questions
+        ]
+    return payload
+
+
+def _task_json_filename(task):
+    """Короткое имя файла для выгрузки: латиница/кириллица, цифры и дефисы."""
+    slug = re.sub(r"[^A-Za-z0-9а-яА-ЯёЁ_-]+", "-", task.title).strip("-").lower()[:60]
+    return f"task-{slug or task.pk}.json"
+
+
+@login_required
+@never_cache
+def download_task_json(request, task_id):
+    """Выдаёт JSON с полным описанием задачи — его можно загрузить обратно или в другой модуль."""
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    task = owned_task_or_404(request, task_id)
+    body = json.dumps(_task_export_payload(task), ensure_ascii=False, indent=2)
+    response = HttpResponse(body, content_type="application/json; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{_task_json_filename(task)}"'
+    return response
+
+
 # Загрузка одной задачи в модуль из JSON
 @login_required
 @require_POST
@@ -1102,9 +1230,11 @@ def upload_task_json(request, module_id):
             raise ValueError("Корень JSON должен быть объектом с описанием задачи")
         if "tasks" in data:
             raise ValueError("Этот файл описывает целый модуль. Для импорта модуля используйте загрузку на странице «Учебные модули».")
+        # Файл, выгруженный из другой задачи, может лежать в обёртке {"task": {...}}.
+        task_data = data["task"] if "task" in data else data
 
         with transaction.atomic():
-            validated = _validate_task_payload(data)
+            validated = _validate_task_payload(task_data)
             validated["order"] = module.tasks.count()  # Порядок задаём сами, чтобы задача встала последней.
             _create_tasks_from_payload([validated], module)
 
