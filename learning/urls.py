@@ -44,6 +44,7 @@ urlpatterns = [
     ),
     path("upload_json", views.upload_json, name="upload_json"),
     path("module/<int:module_id>/upload_task_json", views.upload_task_json, name="upload_task_json"),
+    path("task/<int:task_id>/download_json", views.download_task_json, name="download_task_json"),
     path("groups", views.study_groups, name="study_groups"),
     path("groups/<int:group_id>", views.study_group_detail, name="study_group_detail"),
     path("groups/<int:group_id>/students/search", views.search_students_for_group, name="search_students_for_group"),
