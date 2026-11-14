@@ -4,7 +4,7 @@
 <section class="card narrow">
     <p class="eyebrow">Новый аккаунт</p>
     <h1>Регистрация</h1>
-    <p class="muted">Электронная почта станет вашим логином. После регистрации мы отправим ссылку для подтверждения адреса.</p>
+    <p class="muted">Электронная почта станет вашим логином. После регистрации мы отправим шестизначный код для подтверждения адреса.</p>
     <form method="post">
         {% csrf_token %}
         <div class="field"><label for="full_name">Имя</label><input type="text" id="full_name" name="full_name" maxlength="100" autocomplete="name" required></div>

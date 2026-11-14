@@ -3,7 +3,7 @@
 {% block content %}
 <section class="card narrow">
     <p class="eyebrow">Проверка безопасности</p>
-    <h1>Подтвердите вход</h1>
+    <h1>{{ verification_title|default:'Подтвердите вход' }}</h1>
     <p class="muted">Мы отправили шестизначный код на вашу электронную почту. Код действует 10 минут.</p>
     <form method="post">
         {% csrf_token %}

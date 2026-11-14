@@ -41,10 +41,7 @@
 <section class="card" style="margin-bottom: 20px;">
     <details open>
         <summary style="cursor: pointer; font-weight: 750;">Импорт задачи из JSON-файла</summary>
-        <p class="muted" style="margin: 14px 0 10px;">Один файл описывает <strong>всю задачу целиком</strong>: название, условие, примеры, способ проверки, входные данные тестов, сами тесты и необязательный тестовый бланк. Формат совпадает с элементом <code>tasks</code> из импорта модуля (обязательны только <code>title</code> и <code>description</code>). Доступны два способа:</p>
-        <div class="actions" style="margin: 0 0 14px;">
-            <a class="button secondary" href="{% url 'add_task' module.id %}">Заполнить форму вручную</a>
-        </div>
+        <p class="muted" style="margin: 14px 0 10px;">Один файл описывает <strong>всю задачу целиком</strong>: название, условие, примеры, способ проверки, входные данные тестов, сами тесты и необязательный тестовый бланк. Формат совпадает с элементом <code>tasks</code> из импорта модуля (обязательны только <code>title</code> и <code>description</code>). Загрузите файл — задача сразу добавится в модуль, либо <a href="{% url 'add_task' module.id %}">заполните форму вручную</a>.</p>
 
         <form method="post" action="{% url 'upload_task_json' module.id %}" enctype="multipart/form-data">
             {% csrf_token %}
@@ -54,17 +51,6 @@
             </div>
             <div class="actions" style="margin-top: 0;">
                 <button class="button" type="submit">Загрузить задачу в модуль</button>
-            </div>
-        </form>
-
-        <form method="post" action="{% url 'add_task' module.id %}" enctype="multipart/form-data" style="margin-top: 16px;">
-            {% csrf_token %}
-            <div class="field">
-                <label for="task_file_fill_form">Через форму: файл заполнит все поля, их можно поправить перед сохранением</label>
-                <input id="task_file_fill_form" type="file" name="task_file" accept=".json,application/json" required>
-            </div>
-            <div class="actions" style="margin-top: 0;">
-                <button class="button secondary" type="submit">Загрузить и открыть форму</button>
             </div>
         </form>
 
@@ -112,7 +98,7 @@
         <article class="task-row">
             <div>
                 <h3><a href="{% url 'task_editor' task.id %}">{{ forloop.counter }}. {{ task.title }}</a></h3>
-                <p class="muted" style="margin-bottom: 8px;">{{ task.description|truncatechars:180 }}</p>
+                <p class="muted" style="margin-bottom: 8px;">{{ task.description|truncatechars:120 }}</p>
                 {% if task.id in completed_task_ids %}
                     <span class="status done">✓ Выполнено</span>
                 {% else %}

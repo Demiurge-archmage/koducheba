@@ -144,7 +144,7 @@
         }
         [data-theme="dark"] .account-dropdown,
         body[data-theme="dark"] .account-dropdown { box-shadow: 0 18px 48px rgba(0, 0, 0, .55); }
-        .account-dropdown a, .account-dropdown .menu-label, .account-dropdown .theme-button {
+        .account-dropdown a, .account-dropdown .menu-label {
             display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 12px; border-radius: 10px;
             color: var(--text-soft); font-size: .94rem; font-weight: 650; text-decoration: none;
         }
@@ -155,12 +155,29 @@
         .logout-form { margin: 0; padding-top: 5px; }
         .logout-button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 12px; border: 1px solid var(--logout-border); border-radius: 11px; background: var(--logout-bg); color: var(--danger); font-weight: 800; text-align: left; cursor: pointer; }
         .logout-button:hover { background: var(--logout-hover); border-color: var(--logout-border); }
-        /* Переключатель светлой/тёмной темы в меню пользователя. */
-        .theme-button { border: 1px solid transparent; background: transparent; font: inherit; text-align: left; cursor: pointer; }
-        .theme-button:hover { background: var(--hover); color: var(--primary-link-hover); }
-        .theme-state { margin-left: auto; font-size: .8rem; font-weight: 700; color: var(--muted); }
-        .theme-button:hover .theme-state { color: var(--primary-link-hover); }
+        /* Плавающий переключатель светлой/тёмной темы в правом нижнем углу. */
         .theme-form { margin: 0; }
+        .theme-fab-form { position: fixed; right: 22px; bottom: 22px; z-index: 60; }
+        .theme-fab {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 52px; height: 52px; padding: 0; border-radius: 50%;
+            border: 1px solid var(--border); background: var(--surface); color: var(--text);
+            box-shadow: var(--shadow); cursor: pointer; font-size: 1.3rem; line-height: 1;
+            transition: transform .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+        }
+        .theme-fab:hover { background: var(--hover); border-color: var(--trigger-border); transform: translateY(-2px); }
+        .theme-fab:active { transform: scale(.92); }
+        .theme-fab-icon { display: inline-block; }
+        @keyframes theme-icon-spin {
+            0% { transform: rotate(0deg) scale(1); opacity: 1; }
+            50% { transform: rotate(180deg) scale(.5); opacity: .3; }
+            100% { transform: rotate(360deg) scale(1); opacity: 1; }
+        }
+        .theme-icon-spin { animation: theme-icon-spin .45s ease; }
+        /* Плавный переход цветов при смене темы. */
+        html.theme-animating, html.theme-animating *, html.theme-animating *::before, html.theme-animating *::after {
+            transition: background-color .35s ease, border-color .35s ease, color .35s ease, box-shadow .35s ease !important;
+        }
         .container { width: min(1120px, calc(100% - 36px)); margin: 36px auto 64px; }
         .narrow { width: min(760px, 100%); margin-left: auto; margin-right: auto; }
         .card {
@@ -198,6 +215,10 @@
         .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
         .section-heading p { margin: 0; }
         .task-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+        .task-row > div:first-child { flex: 1 1 auto; min-width: 0; }
+        .task-row .actions { flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; }
+        .task-row h3 a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .task-row p.muted { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .task-row + .task-row { border-top: 1px solid var(--border); padding-top: 18px; margin-top: 18px; }
         .status { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 10px; font-size: .82rem; font-weight: 750; white-space: nowrap; }
         .status.done { color: var(--success); background: var(--success-bg); }
@@ -251,9 +272,12 @@
         @media (max-width: 760px) {
             .nav { align-items: center; flex-direction: row; justify-content: space-between; padding: 12px 0; }
             .nav-links { gap: 8px; }
+            .theme-fab-form { right: 14px; bottom: 14px; }
+            .theme-fab { width: 46px; height: 46px; }
             .grid { grid-template-columns: 1fr; }
             .task-row, .section-heading { align-items: flex-start; flex-direction: column; }
             .task-row .button { width: 100%; }
+            .task-row .actions { flex-wrap: wrap; justify-content: flex-start; }
         }
     </style>
 </head>
@@ -271,22 +295,13 @@
                         <span class="account-chevron" aria-hidden="true">▾</span>
                     </summary>
                     <div class="account-dropdown">
+                        <a href="{% url 'profile_settings' %}"><span class="menu-icon" aria-hidden="true">⚙️</span><span>Настройки аккаунта</span></a>
                         <a href="{% url 'notifications' %}"><span class="menu-icon" aria-hidden="true">🔔</span><span>Уведомления</span>{% if unread_count %}<span class="menu-badge">{{ unread_count }}</span>{% endif %}</a>
                         <div class="menu-divider"></div>
                         {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'create_module' %}"><span class="menu-icon" aria-hidden="true">＋</span>Создать модуль</a>{% endif %}
                         <a href="{% url 'dashboard' %}"><span class="menu-icon" aria-hidden="true">📚</span>Модули</a>
                         {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'study_groups' %}"><span class="menu-icon" aria-hidden="true">👥</span>Мои группы</a>{% endif %}
                         {% if user.is_superuser or user.is_teacher_coordinator %}<a href="{% url 'coordinator_panel' %}"><span class="menu-icon" aria-hidden="true">⚙️</span>Управление пользователями</a>{% endif %}
-                        <div class="menu-divider"></div>
-                        <form method="post" action="{% url 'set_theme' %}" class="theme-form">
-                            {% csrf_token %}
-                            <input type="hidden" name="mode" value="{{ theme_next_mode }}">
-                            <button type="submit" class="theme-button" aria-label="Переключить оформление: сейчас {{ theme_mode_label|lower }}. Доступные варианты: светлое и тёмное.">
-                                <span class="menu-icon" aria-hidden="true">{{ theme_icon }}</span>
-                                <span>Оформление</span>
-                                <span class="theme-state">{{ theme_mode_label }}</span>
-                            </button>
-                        </form>
                         <div class="menu-divider"></div>
                         <form class="logout-form" method="post" action="{% url 'logout' %}" onsubmit="return confirm('Вы действительно хотите выйти из аккаунта?');">
                             {% csrf_token %}
@@ -312,6 +327,13 @@
     {% block content %}{% endblock %}
 </main>
 <footer class="site-footer">Учитесь писать код шаг за шагом.</footer>
+<form method="post" action="{% url 'set_theme' %}" class="theme-form theme-fab-form">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="{{ theme_next_mode }}">
+    <button type="submit" class="theme-fab" aria-label="Переключить оформление: сейчас {{ theme_mode_label|lower }}. Доступные варианты: светлое и тёмное." title="Сменить оформление">
+        <span class="theme-fab-icon" aria-hidden="true">{{ theme_icon }}</span>
+    </button>
+</form>
 <script>
     // Переключение оформления (светлая/тёмная тема). Режим хранится в
     // localStorage и дублируется в cookie ui_theme, поэтому сервер может
@@ -346,23 +368,40 @@
         function paint(mode) {
             root.dataset.themeMode = mode;
             root.dataset.theme = mode;
-            var buttons = document.querySelectorAll(".theme-button");
+            // Сервер рисует data-theme и на <body>: без синхронизации атрибут
+            // body[data-theme="light"] перекрыл бы переменные от <html>.
+            if (document.body) document.body.dataset.theme = mode;
+            var buttons = document.querySelectorAll(".theme-fab");
             for (var i = 0; i < buttons.length; i++) {
-                var icon = buttons[i].querySelector(".menu-icon");
-                var state = buttons[i].querySelector(".theme-state");
+                var icon = buttons[i].querySelector(".theme-fab-icon");
                 var hidden = buttons[i].parentNode.querySelector("input[name=mode]");
                 if (icon) icon.textContent = ICONS[mode];
-                if (state) state.textContent = LABELS[mode];
                 if (hidden) hidden.value = nextMode(mode);
                 buttons[i].setAttribute("aria-label", "Оформление: " + LABELS[mode].toLowerCase() + ", нажмите для переключения");
             }
         }
 
+        // Мгновенная смена темы с анимацией: иконка прокручивается, а цвета
+        // страницы плавно переходят благодаря классу theme-animating на <html>.
+        function animateSwitch(form, mode) {
+            var icon = form.querySelector(".theme-fab-icon");
+            if (icon) {
+                icon.classList.remove("theme-icon-spin");
+                void icon.offsetWidth; // перезапуск CSS-анимации
+                icon.classList.add("theme-icon-spin");
+            }
+            root.classList.add("theme-animating");
+            paint(mode);
+            window.setTimeout(function () { root.classList.remove("theme-animating"); }, 420);
+        }
+
         var mode = readStored();
         paint(mode);
 
-        // Синхронизация выбора с формой: клик по кнопке меняет тему мгновенно,
-        // затем форма уходит на сервер POST-запросом с CSRF-токеном.
+        // Клик по кнопке меняет тему мгновенно и с анимацией, а выбор уходит на
+        // сервер фоновым POST-запросом с CSRF-токеном, без перезагрузки страницы.
+        // Данные формы собираются до animateSwitch(): paint() проставляет в
+        // скрытое поле уже следующий режим.
         document.addEventListener("submit", function (event) {
             var form = event.target.closest ? event.target.closest(".theme-form") : null;
             if (!form) return;
@@ -371,7 +410,15 @@
             if (MODES.indexOf(next) === -1) return;
             try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
             writeCookie(next);
-            paint(next);
+            var data = window.FormData ? new FormData(form) : null;
+            animateSwitch(form, next);
+            if (window.fetch && data) {
+                event.preventDefault();
+                fetch(form.action, { method: "POST", body: data, credentials: "same-origin" }).catch(function () {
+                    if (input) input.value = next;
+                    form.submit(); // сеть недоступна — обычная отправка формы
+                });
+            }
         });
     })();
 </script>

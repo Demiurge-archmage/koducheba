@@ -67,10 +67,52 @@ def _trust_current_device(response, user):
     response.set_cookie(DEVICE_COOKIE, raw, max_age=DEVICE_MAX_AGE, httponly=True, secure=not settings.DEBUG, samesite="Lax")
     return response
 
+def _issue_session_email_code(request, user, purpose, subject, intro):
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    request.session[f"{purpose}_code_hash"] = _hash_secret(code)
+    request.session[f"{purpose}_expires"] = (timezone.now() + timedelta(minutes=10)).timestamp()
+    request.session[f"{purpose}_attempts"] = 0
+    _send_auth_email(user, subject, f"{intro}\\n\\nКод: {code}\\nКод действует 10 минут.")
+
+def _check_session_email_code(request, purpose, code):
+    expires = request.session.get(f"{purpose}_expires", 0)
+    attempts = int(request.session.get(f"{purpose}_attempts", 0))
+    if attempts >= 5 or timezone.now().timestamp() > float(expires or 0):
+        return False
+    expected = request.session.get(f"{purpose}_code_hash", "")
+    if not expected or not hmac.compare_digest(_hash_secret(code), expected):
+        request.session[f"{purpose}_attempts"] = attempts + 1
+        return False
+    for key in (f"{purpose}_code_hash", f"{purpose}_expires", f"{purpose}_attempts"):
+        request.session.pop(key, None)
+    return True
+
+
+def _issue_session_email_code(request, user, purpose, subject, intro, recipient=None):
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    request.session[f"{purpose}_code_hash"] = _hash_secret(code)
+    request.session[f"{purpose}_expires"] = (timezone.now() + timedelta(minutes=10)).timestamp()
+    request.session[f"{purpose}_attempts"] = 0
+    send_mail(subject, f"{intro}\\n\\nКод: {code}\\nКод действует 10 минут.", settings.DEFAULT_FROM_EMAIL, [recipient or user.email], fail_silently=False)
+
+
+def _check_session_email_code(request, purpose, code):
+    expires = request.session.get(f"{purpose}_expires", 0)
+    attempts = int(request.session.get(f"{purpose}_attempts", 0))
+    if attempts >= 5 or timezone.now().timestamp() > float(expires or 0):
+        return False
+    expected = request.session.get(f"{purpose}_code_hash", "")
+    if not expected or not hmac.compare_digest(_hash_secret(code), expected):
+        request.session[f"{purpose}_attempts"] = attempts + 1
+        return False
+    for key in (f"{purpose}_code_hash", f"{purpose}_expires", f"{purpose}_attempts"):
+        request.session.pop(key, None)
+    return True
+
+
 def register(request):
     if request.method != "POST":
         return render(request, "register.html")
-
     full_name = request.POST.get("full_name", "").strip()
     email = request.POST.get("email", "").strip().lower()
     password = request.POST.get("password", "")
@@ -92,21 +134,62 @@ def register(request):
         for error in exc.messages:
             messages.error(request, error)
         return redirect("register")
+    user = None
     try:
         user = User.objects.create_user(username=email, email=email, password=password, full_name=full_name, is_teacher=False, email_verified=False, is_active=True)
-        raw = _new_auth_token(user, AuthEmailToken.PURPOSE_VERIFY_EMAIL, lifetime_minutes=60)
-        verify_url = request.build_absolute_uri(reverse("verify_email", args=[raw]))
-        try:
-            _send_auth_email(user, "Подтвердите электронную почту", f"Здравствуйте, {user.full_name}!\n\nЧтобы подтвердить адрес и завершить регистрацию, откройте ссылку (действует 60 минут):\n{verify_url}\n\nЕсли вы не регистрировались, проигнорируйте это письмо.")
-        except Exception:
-            user.delete()
-            messages.error(request, "Не удалось отправить письмо. Проверьте настройки почтового сервера и попробуйте снова.")
-            return redirect("register")
-        messages.success(request, "Мы отправили письмо для подтверждения адреса. Проверьте почту.")
-        return redirect("login")
+        request.session["registration_user_id"] = user.pk
+        _issue_session_email_code(request, user, "registration", "Код подтверждения регистрации",
+                                  f"Здравствуйте, {user.full_name}! Введите код на сайте для подтверждения почты.")
+        messages.success(request, "Мы отправили шестизначный код на вашу почту.")
+        return redirect("verify_email_code")
     except Exception:
-        messages.error(request, "Не удалось создать аккаунт. Проверьте данные и попробуйте снова.")
+        if user:
+            user.delete()
+        request.session.pop("registration_user_id", None)
+        messages.error(request, "Не удалось отправить код. Проверьте настройки почтового сервера и попробуйте снова.")
         return redirect("register")
+
+
+def verify_email_code(request):
+    user = User.objects.filter(pk=request.session.get("registration_user_id"), email_verified=False).first()
+    if not user:
+        messages.error(request, "Сначала зарегистрируйтесь.")
+        return redirect("register")
+    if request.method == "POST":
+        if not _check_session_email_code(request, "registration", request.POST.get("code", "").strip()):
+            messages.error(request, "Код неверен, истёк или превышено число попыток.")
+            return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации"})
+        user.email_verified = True
+        user.save(update_fields=["email_verified"])
+        request.session.pop("registration_user_id", None)
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        response = redirect("dashboard")
+        _trust_current_device(response, user)
+        messages.success(request, "Электронная почта подтверждена. Добро пожаловать!")
+        return response
+    return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации"})
+
+
+def verify_email_code(request):
+    user_id = request.session.get("registration_user_id")
+    user = User.objects.filter(pk=user_id, email_verified=False).first()
+    if not user:
+        messages.error(request, "Сначала зарегистрируйтесь.")
+        return redirect("register")
+    if request.method == "POST":
+        if not _check_session_email_code(request, "registration", request.POST.get("code", "").strip()):
+            messages.error(request, "Код неверен, истёк или превышено число попыток.")
+            return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации"})
+        user.email_verified = True
+        user.save(update_fields=["email_verified"])
+        request.session.pop("registration_user_id", None)
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        response = redirect("dashboard")
+        _trust_current_device(response, user)
+        messages.success(request, "Электронная почта подтверждена. Добро пожаловать!")
+        return response
+    return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации"})
+
 
 
 def verify_email(request, token):
@@ -291,6 +374,91 @@ def login_view(request):
         messages.error(request, "Не удалось отправить код. Попробуйте позже.")
         return redirect("login")
     return redirect("verify_login")
+
+
+@login_required
+def profile_settings(request):
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        if action == "save_name":
+            # Отображаемое имя меняется сразу, без подтверждения по почте.
+            full_name = request.POST.get("full_name", "").strip()
+            if not full_name or len(full_name) > 100:
+                messages.error(request, "Укажите корректное отображаемое имя.")
+                return redirect("profile_settings")
+            if full_name == request.user.full_name:
+                messages.info(request, "Изменений нет.")
+                return redirect("profile_settings")
+            request.user.full_name = full_name
+            request.user.save(update_fields=["full_name"])
+            messages.success(request, "Отображаемое имя обновлено.")
+            return redirect("profile_settings")
+        if action == "send_code":
+            username = request.POST.get("username", "").strip().lower()
+            password = request.POST.get("new_password", "")
+            try:
+                validate_email(username)
+            except ValidationError:
+                messages.error(request, "Логин должен быть корректной электронной почтой.")
+                return redirect("profile_settings")
+            username_changed = username != request.user.email
+            if username_changed and User.objects.exclude(pk=request.user.pk).filter(Q(username__iexact=username) | Q(email__iexact=username)).exists():
+                messages.error(request, "Этот логин уже занят.")
+                return redirect("profile_settings")
+            if password:
+                try:
+                    password_validation.validate_password(password, user=request.user)
+                except ValidationError as exc:
+                    for error in exc.messages:
+                        messages.error(request, error)
+                    return redirect("profile_settings")
+            if not username_changed and not password:
+                messages.info(request, "Логин и пароль не изменены — подтверждение не требуется.")
+                return redirect("profile_settings")
+            request.session["profile_pending"] = {"username": username, "password": password}
+            try:
+                _issue_session_email_code(request, request.user, "profile", "Код изменения данных аккаунта",
+                                          "Подтвердите изменение логина или пароля кодом из письма.")
+            except Exception:
+                request.session.pop("profile_pending", None)
+                messages.error(request, "Не удалось отправить код на текущую почту.")
+                return redirect("profile_settings")
+            return render(request, "profile_settings.html", {"awaiting_code": True})
+        if action in {"confirm", "confirm_new_email"}:
+            purpose = "profile_new_email" if action == "confirm_new_email" else "profile"
+            if not _check_session_email_code(request, purpose, request.POST.get("code", "").strip()):
+                messages.error(request, "Код неверен, истёк или превышено число попыток.")
+                return render(request, "profile_settings.html", {"awaiting_code": True, "awaiting_new_email_code": action == "confirm_new_email"})
+            pending = request.session.get("profile_pending", {})
+            user = request.user
+            username = pending.get("username") or user.username
+            if action == "confirm" and username != user.email:
+                try:
+                    _issue_session_email_code(request, user, "profile_new_email", "Подтвердите новый адрес",
+                                              "Введите код для подтверждения нового адреса.", recipient=username)
+                except Exception:
+                    messages.error(request, "Не удалось отправить код на новый адрес.")
+                    return render(request, "profile_settings.html", {"awaiting_code": True})
+                return render(request, "profile_settings.html", {"awaiting_code": True, "awaiting_new_email_code": True})
+            if User.objects.exclude(pk=user.pk).filter(Q(username__iexact=username) | Q(email__iexact=username)).exists():
+                request.session.pop("profile_pending", None)
+                messages.error(request, "Этот логин уже занят. Повторите изменение.")
+                return redirect("profile_settings")
+            user.username = username
+            user.email = username
+            fields = ["username", "email"]
+            new_password = pending.get("password", "")
+            if new_password:
+                user.set_password(new_password)
+                fields.append("password")
+            user.save(update_fields=fields)
+            request.session.pop("profile_pending", None)
+            if new_password:
+                from django.contrib.auth import update_session_auth_hash
+                update_session_auth_hash(request, user)
+            messages.success(request, "Данные аккаунта обновлены.")
+            return redirect("profile_settings")
+    return render(request, "profile_settings.html")
 
 
 # Выход
@@ -873,16 +1041,6 @@ def add_task(request, module_id):
     if request.method != "POST":
         return render(request, "add_task.html", _add_task_context(module))
 
-    # Загрузка задачи целиком из JSON-файла: файл заполняет форму, преподаватель может всё поправить.
-    uploaded_file = request.FILES.get("task_file")
-    if uploaded_file:
-        try:
-            task_title = _apply_task_form_payload(request, _read_json_upload(uploaded_file))
-            messages.success(request, f'Файл загружен: поля формы заполнены описанием задачи «{task_title}». Проверьте их и нажмите «Добавить задачу».')
-        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError) as exc:
-            messages.error(request, f"Не удалось прочитать файл задачи: {exc}")
-        return render(request, "add_task.html", {**_add_task_context(module), "form_values": request.POST, "quiz_json": request.POST.get("quiz_json", "")})
-
     title = request.POST.get("title", "").strip()
     description = request.POST.get("description", "").strip()
     examples = request.POST.get("examples", "")
@@ -958,50 +1116,6 @@ def _read_json_upload(uploaded_file):
 def _read_upload(request):
     """Безопасно читает загруженный .json файл (модуль или задача) из формы."""
     return _read_json_upload(request.FILES.get("module_file") or request.FILES.get("task_file"))
-
-
-def _apply_task_form_payload(request, task_data):
-    """Заполняет поля формы задачи из загруженного JSON-описания.
-
-    Описания задач принимаются в двух видах: плоский объект (как элемент tasks в
-    импорте модуля) и обёртка с одним полем task. Проверяются те же правила, что и
-    при импорте модуля из файла, поэтому ошибка валидации превращается в сообщение
-    под формой, а не в «500» на странице. Поле «Ожидаемый вывод» заполняется только
-    для простых задач с одним тестом.
-    """
-    if isinstance(task_data, dict) and "tasks" in task_data:
-        raise ValueError("Этот файл описывает целый модуль. Загрузите файл с описанием одной задачи.")
-    payload = task_data.get("task") if isinstance(task_data, dict) and "task" in task_data else task_data
-    validated = _validate_task_payload(payload)
-    tests = []
-    for case in validated["test_cases"]:
-        key = "args" if validated["execution_mode"] == Task.EXECUTION_FUNCTION else "input"
-        tests.append({key: case.get(key, [] if key == "args" else ""), "expected": case["expected"],
-                      "visibility": case.get("visibility", TestCase.VISIBILITY_PUBLIC),
-                      "points": case.get("points", 1)})
-    expected_output = ""
-    if validated["execution_mode"] == Task.EXECUTION_PROGRAM and len(tests) == 1:
-        expected_value = tests[0]["expected"]
-        expected_output = expected_value if isinstance(expected_value, str) else ""
-
-    fields = {
-        "title": validated["title"],
-        "description": validated["description"],
-        "examples": validated["examples"],
-        "execution_mode": validated["execution_mode"],
-        "function_name": validated["function_name"],
-        "return_type": validated["return_type"],
-        "feedback_mode": validated["feedback_mode"],
-        "expected_output": expected_output,
-    }
-    for name, value in fields.items():
-        request.POST[name] = value
-    request.POST["function_parameters"] = json.dumps(validated["function_parameters"], ensure_ascii=False)
-    request.POST["test_cases_json"] = json.dumps(tests, ensure_ascii=False, indent=2) if tests else ""
-    request.POST["quiz_json"] = json.dumps(validated["quiz_questions"], ensure_ascii=False, indent=2) if validated["quiz_questions"] else ""
-    request.POST.setlist("allowed_languages", validated["allowed_languages"])
-    return fields["title"]
-
 
 def _validate_task_payload(task_data, *, index=None):
     """Проверяет описание задачи из JSON; возвращает словарь с безопасными значениями."""
