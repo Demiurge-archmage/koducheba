@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Настройки аккаунта{% endblock %}
 {% block content %}
+<style>
+  .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 9px 13px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .88rem; white-space: nowrap; }
+  .small-button:hover { background: var(--hover); }
+</style>
 <section class="card narrow"><p class="eyebrow">Личный кабинет</p><h1>Настройки аккаунта</h1>
 {% if awaiting_code %}
 <p class="muted">{% if awaiting_new_email_code %}Введите код, отправленный на новый адрес электронной почты.{% else %}Введите код, отправленный на текущую электронную почту.{% endif %} Код действует 10 минут.</p>
@@ -10,11 +14,54 @@
 {% else %}
 <p class="muted">Отображаемое имя меняется сразу. Для изменения логина или пароля потребуется подтверждение по электронной почте.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_name">
-<div class="field"><label for="full_name">Отображаемое имя</label><input id="full_name" name="full_name" maxlength="100" value="{{ user.full_name }}" required></div>
+<div class="field"><label for="full_name">Отображаемое имя</label><input id="full_name" name="full_name" maxlength="100" value="{{ user.full_name }}" required>
+<p class="muted" id="full-name-counter" style="font-size:.82rem;margin:4px 0 0;"></p></div>
 <button class="button" type="submit">Сохранить имя</button></form>
 <h2 style="margin-top: 30px;">Логин и пароль</h2>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_code">
 <div class="field"><label for="username">Логин (электронная почта)</label><input id="username" name="username" type="email" value="{{ user.username }}" required></div>
-<div class="field"><label for="new_password">Новый пароль</label><input id="new_password" name="new_password" type="password" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять"></div>
+<div class="field"><label for="new_password">Новый пароль</label>
+<div style="display:flex;gap:8px;align-items:center;"><input id="new_password" name="new_password" type="password" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять" style="flex:1;"><button type="button" class="small-button" data-toggle-password="new_password">Показать</button></div></div>
+<div class="field"><label for="confirm_password">Повторите новый пароль</label>
+<div style="display:flex;gap:8px;align-items:center;"><input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" placeholder="Ещё раз, чтобы проверить" style="flex:1;"><button type="button" class="small-button" data-toggle-password="confirm_password">Показать</button></div></div>
 <button class="button" type="submit">Получить код и сохранить</button></form>
-{% endif %}</section>{% endblock %}
+{% endif %}
+<h2 style="margin-top: 30px;">Доверенные устройства</h2>
+<p class="muted">На доверенных устройствах вход проходит без кода с почты. Устройство теряет доверие через 30 дней после последнего входа.</p>
+{% for device in trusted_devices %}
+<div class="task-row" style="padding: 10px 0; border-top: 1px solid var(--border);">
+    <div><strong>{{ device.label|default:"Браузер" }}</strong>{% if device.token_hash == current_device_hash %} <span class="status done">Это устройство</span>{% endif %}<div class="muted">Последний вход: {{ device.last_used_at|date:"d.m.Y H:i" }}</div></div>
+    {% if device.token_hash != current_device_hash %}
+    <form method="post" onsubmit="return confirm('Отозвать доверие у этого устройства? Там снова потребуется код при входе.');">{% csrf_token %}<input type="hidden" name="action" value="revoke_device"><input type="hidden" name="device_id" value="{{ device.id }}"><button class="button secondary" type="submit">Отозвать</button></form>
+    {% endif %}
+</div>
+{% empty %}
+<p class="muted">Доверенных устройств нет — при каждом входе будет запрашиваться код.</p>
+{% endfor %}
+{% if trusted_devices|length > 1 %}
+<div class="actions"><form method="post" onsubmit="return confirm('Отозвать доверие у всех остальных устройств?');">{% csrf_token %}<input type="hidden" name="action" value="revoke_other_devices"><button class="button secondary" type="submit">Отозвать все остальные</button></form></div>
+{% endif %}
+</section>
+<script>
+(() => {
+    // Переключение видимости пароля по кнопке «Показать»/«Скрыть».
+    document.querySelectorAll('[data-toggle-password]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const input = document.getElementById(button.dataset.togglePassword);
+            if (!input) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            button.textContent = show ? 'Скрыть' : 'Показать';
+        });
+    });
+    // Счётчик символов отображаемого имени.
+    const nameInput = document.getElementById('full_name');
+    const counter = document.getElementById('full-name-counter');
+    if (nameInput && counter) {
+        const update = () => { counter.textContent = `${nameInput.value.length}/100`; };
+        nameInput.addEventListener('input', update);
+        update();
+    }
+})();
+</script>
+{% endblock %}

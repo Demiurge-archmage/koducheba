@@ -186,19 +186,78 @@
         runSearch();
     });
 
+    // Отправка приглашения без перезагрузки страницы: форма уходит через fetch,
+    // ученик сразу появляется в списке ожидающих приглашений.
+    const pendingList = document.getElementById('pending-invitations');
+    const pendingEmpty = document.getElementById('pending-empty');
+    const pendingCount = document.getElementById('pending-count');
+
+    function addPendingRow(name, invitedAt) {
+        if (!pendingList) return;
+        const row = document.createElement('div');
+        row.className = 'task-row';
+        row.style.cssText = 'padding: 12px 0; border-top: 1px solid var(--border);';
+        const details = document.createElement('div');
+        const strong = document.createElement('strong');
+        strong.textContent = name;
+        const meta = document.createElement('div');
+        meta.className = 'muted';
+        meta.textContent = `Отправлено ${invitedAt}`;
+        const badge = document.createElement('span');
+        badge.className = 'status pending';
+        badge.textContent = 'Ожидает ответа';
+        details.append(strong, meta);
+        row.append(details, badge);
+        pendingList.prepend(row);
+        if (pendingEmpty) pendingEmpty.hidden = true;
+        if (pendingCount) {
+            const count = (parseInt(pendingCount.dataset.count, 10) || 0) + 1;
+            pendingCount.dataset.count = String(count);
+            pendingCount.textContent = `${count} ожидают`;
+        }
+    }
+
+    results.addEventListener('submit', async (event) => {
+        const inviteForm = event.target;
+        if (!inviteForm.action || !inviteForm.action.includes('add_student_to_group')) return;
+        event.preventDefault();
+        const button = inviteForm.querySelector('button[type="submit"]');
+        if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
+        try {
+            const response = await fetch(inviteForm.action, {
+                method: 'POST',
+                body: new FormData(inviteForm),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data) throw new Error('request failed');
+            status.textContent = data.message;
+            const row = inviteForm.closest('.task-row');
+            if (row) row.remove();
+            if (data.created) addPendingRow(data.student_name, data.invited_at);
+        } catch (error) {
+            status.textContent = 'Не удалось отправить приглашение. Попробуйте ещё раз.';
+            if (button) { button.disabled = false; button.textContent = 'Пригласить'; }
+        }
+    });
+
     if (submitButton) submitButton.textContent = 'Искать';
     if (input.value.trim()) runSearch();
 })();
 </script>
 
 <section class="card" style="margin-bottom: 24px;">
-    <div class="section-heading"><div><div class="eyebrow">Ожидают ответа</div><h2 style="margin-top: 8px;">Приглашения</h2></div><p class="muted">{{ pending_invitations|length }} ожидают</p></div>
+    <div class="section-heading"><div><div class="eyebrow">Ожидают ответа</div><h2 style="margin-top: 8px;">Приглашения</h2></div><p class="muted" id="pending-count" data-count="{{ pending_invitations|length }}">{{ pending_invitations|length }} ожидают</p></div>
+    <div id="pending-invitations">
     {% for invitation in pending_invitations %}
     <div class="task-row" style="padding: 12px 0; border-top: 1px solid var(--border);">
         <div><strong>{{ invitation.student.full_name|default:invitation.student.username }}</strong><div class="muted">Отправлено {{ invitation.created_at|date:"d.m.Y H:i" }}</div></div>
         <span class="status pending">Ожидает ответа</span>
     </div>
-    {% empty %}<p class="muted">Нет ожидающих приглашений.</p>{% endfor %}
+    {% endfor %}
+    <p id="pending-empty" class="muted" {% if pending_invitations %}hidden{% endif %}>Нет ожидающих приглашений.</p>
+    </div>
 </section>
 
 <section class="card">

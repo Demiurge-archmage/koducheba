@@ -21,10 +21,20 @@
       <label for="user-search" style="display:block;font-weight:700;margin-bottom:6px;">Поиск по логину или имени</label>
       <input id="user-search" type="search" name="q" value="{{ query }}" placeholder="Например, ivan или Иван Петров" style="width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);">
     </div>
+    <div>
+      <label for="role-filter" style="display:block;font-weight:700;margin-bottom:6px;">Роль</label>
+      <select id="role-filter" name="role" style="padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);">
+        <option value="" {% if not role %}selected{% endif %}>Все роли</option>
+        <option value="student" {% if role == 'student' %}selected{% endif %}>Ученики</option>
+        <option value="teacher" {% if role == 'teacher' %}selected{% endif %}>Преподаватели</option>
+        <option value="coordinator" {% if role == 'coordinator' %}selected{% endif %}>Координаторы</option>
+        <option value="admin" {% if role == 'admin' %}selected{% endif %}>Администраторы</option>
+      </select>
+    </div>
     <button class="button" type="submit">Найти</button>
-    {% if query %}<a class="button secondary" href="{% url 'coordinator_panel' %}">Сбросить</a>{% endif %}
+    {% if query or role %}<a class="button secondary" href="{% url 'coordinator_panel' %}">Сбросить</a>{% endif %}
   </form>
-  <p class="muted" style="margin:12px 0 0;">Показано пользователей: {{ managed_users|length }}{% if total_matching_users > managed_users|length %} из {{ total_matching_users }}. Уточни поиск, чтобы найти остальных.{% endif %}</p>
+  <p class="muted" style="margin:12px 0 0;">Показано пользователей: {{ managed_users|length }}{% if total_matching_users > managed_users|length %} из {{ total_matching_users }}. Перейдите на следующую страницу, чтобы найти остальных.{% endif %}</p>
 </section>
 <div style="display:grid;gap:16px;">
 {% for managed_user in managed_users %}
@@ -41,8 +51,8 @@
     {% else %}
       <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;">
         {% csrf_token %}<input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="update_name">
-        <div><label for="full-name-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Имя пользователя</label><input id="full-name-{{ managed_user.id }}" name="full_name" value="{{ managed_user.full_name }}" maxlength="100" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
-        <div><label for="username-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Логин</label><input id="username-{{ managed_user.id }}" name="username" value="{{ managed_user.username }}" maxlength="150" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
+        <div><label for="full-name-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Имя пользователя</label><input id="full-name-{{ managed_user.id }}" name="full_name" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.full_name }}{% else %}{{ managed_user.full_name }}{% endif %}" maxlength="100" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
+        <div><label for="username-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Логин</label><input id="username-{{ managed_user.id }}" name="username" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.username }}{% else %}{{ managed_user.username }}{% endif %}" maxlength="150" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
         <div class="coord-actions"><button class="button coord-btn" type="submit">Сохранить данные</button></div>
       </form>
       <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
@@ -52,7 +62,18 @@
     {% endif %}
   </section>
 {% empty %}
-  <section class="card"><h2>Пользователи не найдены</h2><p class="muted">Попробуй изменить поисковый запрос.</p></section>
+  <section class="card"><h2>Пользователи не найдены</h2><p class="muted">Попробуй изменить поисковый запрос или сбросить фильтр роли.</p></section>
 {% endfor %}
 </div>
+{% if managed_users.paginator.num_pages > 1 %}
+<nav style="display:flex;gap:10px;align-items:center;justify-content:center;margin-top:20px;flex-wrap:wrap;" aria-label="Страницы списка пользователей">
+  {% if managed_users.has_previous %}
+  <a class="button secondary" href="?page={{ managed_users.previous_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if role %}&role={{ role }}{% endif %}">← Назад</a>
+  {% endif %}
+  <span class="muted">Страница {{ managed_users.number }} из {{ managed_users.paginator.num_pages }}</span>
+  {% if managed_users.has_next %}
+  <a class="button secondary" href="?page={{ managed_users.next_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if role %}&role={{ role }}{% endif %}">Вперёд →</a>
+  {% endif %}
+</nav>
+{% endif %}
 {% endblock %}

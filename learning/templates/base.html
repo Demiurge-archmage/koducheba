@@ -405,6 +405,18 @@
         var mode = readStored();
         paint(mode);
 
+        // Всплывающие сообщения гаснут и убираются через несколько секунд.
+        var flashMessages = document.querySelectorAll(".message");
+        for (var f = 0; f < flashMessages.length; f++) {
+            (function (el) {
+                window.setTimeout(function () {
+                    el.style.transition = "opacity .4s ease";
+                    el.style.opacity = "0";
+                    window.setTimeout(function () { el.style.display = "none"; }, 420);
+                }, 5000);
+            })(flashMessages[f]);
+        }
+
         // Клик по кнопке меняет тему мгновенно и с анимацией, а выбор уходит на
         // сервер фоновым POST-запросом с CSRF-токеном, без перезагрузки страницы.
         // Данные формы собираются до animateSwitch(): paint() проставляет в

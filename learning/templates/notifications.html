@@ -8,7 +8,7 @@
 </section>
 {% for notification in notifications %}
 <article class="card" style="margin-bottom: 14px;">
-    <div class="eyebrow">{% if notification.notification_type == 'group_invitation' %}Приглашение в группу{% else %}Ответ на приглашение{% endif %} · {{ notification.created_at|date:"d.m.Y H:i" }}{% if not notification.is_read %} · <span class="status pending">Новое</span>{% endif %}</div>
+    <div class="eyebrow">{% if notification.notification_type == 'group_invitation' %}Приглашение в группу{% else %}Ответ на приглашение{% endif %} · {{ notification.created_at|date:"d.m.Y H:i" }}{% if notification.id in fresh_ids %} · <span class="status pending">Новое</span>{% endif %}</div>
     <p style="margin-top: 10px;">{{ notification.message }}</p>
     {% if notification.notification_type == 'group_invitation' and notification.invitation and notification.invitation.status == 'pending' %}
     <div class="actions">

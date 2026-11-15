@@ -319,8 +319,11 @@ class GroupInvitationWorkflowTests(TestCase):
         response = self.client.get(reverse("notifications"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Test notification")
+        # Уведомления отмечаются прочитанными сразу при открытии страницы,
+        # но в этот раз список помечает их как «Новое».
         notification.refresh_from_db()
-        self.assertFalse(notification.is_read)
+        self.assertTrue(notification.is_read)
+        self.assertContains(response, "Новое")
 
         self.client.force_login(self.teacher_two)
         response = self.client.get(reverse("notifications"))
@@ -330,3 +333,86 @@ class GroupInvitationWorkflowTests(TestCase):
         self.client.post(reverse("notifications"), {"action": "mark_all_read"})
         notification.refresh_from_db()
         self.assertTrue(notification.is_read)
+
+
+class CoordinatorPanelAndSettingsTests(TestCase):
+    def setUp(self):
+        self.coordinator = User.objects.create_user(username="coord", password="safe-password-123", full_name="Coord", is_teacher_coordinator=True)
+        self.teacher = User.objects.create_user(username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.student = User.objects.create_user(username="student", password="safe-password-123", full_name="Student")
+
+    def test_pagination_and_role_filter(self):
+        for i in range(30):
+            User.objects.create_user(username=f"user{i}", password="safe-password-123", full_name=f"User {i}")
+        self.client.force_login(self.coordinator)
+        page1 = self.client.get(reverse("coordinator_panel"))
+        self.assertEqual(len(page1.context["managed_users"]), 25)
+        page2 = self.client.get(reverse("coordinator_panel"), {"page": 2})
+        self.assertGreater(len(page2.context["managed_users"]), 0)
+        teachers = self.client.get(reverse("coordinator_panel"), {"role": "teacher"})
+        names = [u.username for u in teachers.context["managed_users"]]
+        self.assertIn("teacher", names)
+        self.assertNotIn("student", names)
+
+    def test_invalid_login_keeps_entered_values(self):
+        self.client.force_login(self.coordinator)
+        response = self.client.post(reverse("coordinator_panel"), {
+            "user_id": self.student.pk, "action": "update_name",
+            "full_name": "Новое Имя", "username": "не-почта",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Новое Имя")
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.full_name, "Student")
+
+    def test_invite_returns_json_without_redirect(self):
+        group = StudyGroup.objects.create(name="G", teacher=self.teacher)
+        self.client.force_login(self.teacher)
+        response = self.client.post(
+            reverse("add_student_to_group", args=[group.pk]),
+            {"user_id": self.student.pk},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["created"])
+        self.assertTrue(GroupInvitation.objects.filter(group=group, student=self.student).exists())
+
+    def test_password_mismatch_rejected(self):
+        self.student.email = "student@example.com"
+        self.student.save(update_fields=["email"])
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("profile_settings"), {
+            "action": "send_code", "username": "student@example.com",
+            "new_password": "brand-new-pass-1", "confirm_password": "другой-пароль",
+        })
+        self.assertRedirects(response, reverse("profile_settings"))
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.check_password("safe-password-123"))
+
+    def test_revoke_other_devices_keeps_current(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import TrustedDevice
+        from .views import _hash_secret
+
+        other = TrustedDevice.objects.create(user=self.student, token_hash="b" * 64, expires_at=timezone.now() + timedelta(days=30))
+        current = TrustedDevice.objects.create(user=self.student, token_hash=_hash_secret("raw-token"), expires_at=timezone.now() + timedelta(days=30))
+        self.client.force_login(self.student)
+        self.client.cookies["trusted_device"] = "raw-token"
+        response = self.client.post(reverse("profile_settings"), {"action": "revoke_other_devices"})
+        self.assertRedirects(response, reverse("profile_settings"))
+        self.assertTrue(TrustedDevice.objects.filter(pk=current.pk).exists())
+        self.assertFalse(TrustedDevice.objects.filter(pk=other.pk).exists())
+
+    def test_profile_page_lists_trusted_devices(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import TrustedDevice
+
+        TrustedDevice.objects.create(user=self.student, token_hash="c" * 64, label="Браузер", expires_at=timezone.now() + timedelta(days=30))
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("profile_settings"))
+        self.assertContains(response, "Доверенные устройства")
+        self.assertContains(response, "Браузер")

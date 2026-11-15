@@ -7,6 +7,7 @@ import hmac
 from datetime import timedelta
 from django.core.mail import send_mail
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db.models import F
 from difflib import SequenceMatcher
@@ -264,12 +265,41 @@ def verify_login(request):
 
 
 # Внутренняя панель управления пользователями для координатора и суперпользователя.
+PAGE_SIZE = 25
+
+ROLE_FILTERS = {
+    "student": Q(is_superuser=False, is_teacher=False, is_teacher_coordinator=False),
+    "teacher": Q(is_teacher=True, is_teacher_coordinator=False, is_superuser=False),
+    "coordinator": Q(is_teacher_coordinator=True, is_superuser=False),
+    "admin": Q(is_superuser=True),
+}
+
+
+def _coordinator_page(request):
+    """Контекст страницы панели: поиск, фильтр роли и постраничный список."""
+    query = request.GET.get("q", "").strip()
+    role = request.GET.get("role", "").strip()
+    users = User.objects.all().order_by("username")
+    if query:
+        users = users.filter(Q(username__icontains=query) | Q(full_name__icontains=query))
+    if role in ROLE_FILTERS:
+        users = users.filter(ROLE_FILTERS[role])
+    page_obj = Paginator(users, PAGE_SIZE).get_page(request.GET.get("page"))
+    return {
+        "managed_users": page_obj,
+        "query": query,
+        "role": role,
+        "total_matching_users": users.count(),
+    }
+
+
 @login_required
 def coordinator_panel(request):
     if not (request.user.is_superuser or request.user.is_teacher_coordinator):
         messages.error(request, "Эта страница доступна только координатору или администратору сайта.")
         return redirect("dashboard")
 
+    posted = None  # значения из формы, чтобы вернуть их при ошибке валидации
     if request.method == "POST":
         action = request.POST.get("action", "")
         try:
@@ -290,23 +320,28 @@ def coordinator_panel(request):
         if action == "update_name":
             full_name = request.POST.get("full_name", "").strip()
             username = request.POST.get("username", "").strip()
+            error = None
             if not full_name or len(full_name) > 100 or not username or len(username) > 150:
-                messages.error(request, "Имя и логин обязательны; проверьте длину значений.")
+                error = "Имя и логин обязательны; проверьте длину значений."
             else:
                 try:
                     validate_email(username)
                 except ValidationError:
-                    messages.error(request, "Логином должна быть корректная электронная почта.")
-                    return redirect("coordinator_panel")
-                username = username.lower()
-                if User.objects.exclude(pk=target.pk).filter(Q(username__iexact=username) | Q(email__iexact=username)).exists():
-                    messages.error(request, "Аккаунт с такой электронной почтой уже существует.")
+                    error = "Логином должна быть корректная электронная почта."
                 else:
-                    target.full_name = full_name
-                    target.username = username
-                    target.email = username
-                    target.save(update_fields=["full_name", "username", "email"])
-                    messages.success(request, f"Данные пользователя {username} обновлены.")
+                    username = username.lower()
+                    if User.objects.exclude(pk=target.pk).filter(Q(username__iexact=username) | Q(email__iexact=username)).exists():
+                        error = "Аккаунт с такой электронной почтой уже существует."
+            if error:
+                messages.error(request, error)
+                posted = {"user_id": target.pk, "full_name": full_name, "username": username}
+            else:
+                target.full_name = full_name
+                target.username = username
+                target.email = username
+                target.save(update_fields=["full_name", "username", "email"])
+                messages.success(request, f"Данные пользователя {username} обновлены.")
+                return redirect("coordinator_panel")
         elif action == "toggle_teacher":
             if target.is_superuser or target.is_teacher_coordinator:
                 messages.error(request, "Нельзя менять роль защищённого аккаунта этой кнопкой.")
@@ -317,15 +352,14 @@ def coordinator_panel(request):
                     messages.success(request, f"Пользователь {target.username} назначен преподавателем.")
                 else:
                     messages.success(request, f"У пользователя {target.username} сняты права преподавателя. Его материалы и группы не удалены.")
+            return redirect("coordinator_panel")
         else:
             messages.error(request, "Неизвестное действие.")
-        return redirect("coordinator_panel")
+            return redirect("coordinator_panel")
 
-    query = request.GET.get("q", "").strip()
-    users = User.objects.all().order_by("username")
-    if query:
-        users = users.filter(Q(username__icontains=query) | Q(full_name__icontains=query))
-    return render(request, "coordinator_panel.html", {"managed_users": users[:250], "query": query, "total_matching_users": users.count()})
+    context = _coordinator_page(request)
+    context["posted"] = posted
+    return render(request, "coordinator_panel.html", context)
 
 
 # Вход по электронной почте и паролю; новый браузер подтверждается одноразовым кодом.
@@ -406,6 +440,9 @@ def profile_settings(request):
                 messages.error(request, "Этот логин уже занят.")
                 return redirect("profile_settings")
             if password:
+                if request.POST.get("confirm_password", "") != password:
+                    messages.error(request, "Пароли не совпадают.")
+                    return redirect("profile_settings")
                 try:
                     password_validation.validate_password(password, user=request.user)
                 except ValidationError as exc:
@@ -447,6 +484,7 @@ def profile_settings(request):
             user.username = username
             user.email = username
             fields = ["username", "email"]
+            old_email = user.email
             new_password = pending.get("password", "")
             if new_password:
                 user.set_password(new_password)
@@ -456,9 +494,39 @@ def profile_settings(request):
             if new_password:
                 from django.contrib.auth import update_session_auth_hash
                 update_session_auth_hash(request, user)
+                # Письмо об изменении пароля уходит на прежний адрес: если аккаунт
+                # захватили, владелец заметит это сразу.
+                try:
+                    send_mail(
+                        "Пароль аккаунта КодУчёба изменён",
+                        f"Здравствуйте!\n\nПароль вашего аккаунта ({username}) был только что изменён.\n\n"
+                        "Если это были не вы, срочно смените пароль в настройках аккаунта.",
+                        settings.DEFAULT_FROM_EMAIL,
+                        [old_email],
+                        fail_silently=False,
+                    )
+                except Exception:
+                    pass
             messages.success(request, "Данные аккаунта обновлены.")
             return redirect("profile_settings")
-    return render(request, "profile_settings.html")
+        if action == "revoke_device":
+            TrustedDevice.objects.filter(user=request.user, pk=request.POST.get("device_id", "")).delete()
+            messages.success(request, "Устройство удалено из доверенных.")
+            return redirect("profile_settings")
+        if action == "revoke_other_devices":
+            raw = request.COOKIES.get(DEVICE_COOKIE, "")
+            others = TrustedDevice.objects.filter(user=request.user)
+            if raw:
+                others = others.exclude(token_hash=_hash_secret(raw))
+            deleted, _ = others.delete()
+            messages.success(request, f"Доверенные устройства отозваны: {deleted}. Это устройство остаётся доверенным.")
+            return redirect("profile_settings")
+    raw = request.COOKIES.get(DEVICE_COOKIE, "")
+    devices = TrustedDevice.objects.filter(user=request.user, expires_at__gt=timezone.now()).order_by("-last_used_at")
+    return render(request, "profile_settings.html", {
+        "trusted_devices": devices,
+        "current_device_hash": _hash_secret(raw) if raw else "",
+    })
 
 
 # Выход
@@ -1545,7 +1613,12 @@ def notifications(request):
         notification_list.filter(is_read=False).update(is_read=True)
         messages.success(request, "Уведомления отмечены как прочитанные.")
         return redirect("notifications")
-    return render(request, "notifications.html", {"notifications": notification_list})
+    # Уведомления считаются просмотренными сразу при открытии страницы;
+    # идентификаторы только что прочитанных передаются в шаблон, чтобы пометить их «Новое».
+    fresh_ids = set(notification_list.filter(is_read=False).values_list("pk", flat=True))
+    if fresh_ids:
+        SiteNotification.objects.filter(recipient=request.user, pk__in=fresh_ids).update(is_read=True)
+    return render(request, "notifications.html", {"notifications": notification_list, "fresh_ids": fresh_ids})
 
 
 @login_required
@@ -1715,16 +1788,23 @@ def add_student_to_group(request, group_id):
     if denied:
         return denied
 
+    wants_json = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     group = get_object_or_404(StudyGroup, pk=group_id, teacher=request.user)
     user_id = request.POST.get("user_id", "").strip()
     try:
         student = User.objects.get(pk=int(user_id), is_teacher=False, is_teacher_coordinator=False, is_superuser=False, is_active=True)
     except (ValueError, TypeError, User.DoesNotExist):
-        messages.error(request, "Ученик не найден. Можно приглашать только активные ученические аккаунты.")
+        message = "Ученик не найден. Можно приглашать только активные ученические аккаунты."
+        if wants_json:
+            return JsonResponse({"ok": False, "message": message}, status=404)
+        messages.error(request, message)
         return redirect("study_group_detail", group_id=group.id)
 
     if group.students.filter(pk=student.pk).exists():
-        messages.info(request, "Ученик уже состоит в этой группе.")
+        message = "Ученик уже состоит в этой группе."
+        if wants_json:
+            return JsonResponse({"ok": False, "message": message}, status=409)
+        messages.info(request, message)
         return redirect("study_group_detail", group_id=group.id)
 
     invitation, created = GroupInvitation.objects.get_or_create(
@@ -1740,9 +1820,21 @@ def add_student_to_group(request, group_id):
             notification_type=SiteNotification.TYPE_GROUP_INVITATION,
             message=f"Преподаватель {request.user.full_name or request.user.username} приглашает вас в группу «{group.name}».",
         )
-        messages.success(request, f"Приглашение отправлено ученику {student.full_name or student.username}. Доступ появится только после принятия.")
+        message = f"Приглашение отправлено ученику {student.full_name or student.username}. Доступ появится только после принятия."
     else:
-        messages.info(request, "Приглашение этому ученику уже ожидает ответа.")
+        message = "Приглашение этому ученику уже ожидает ответа."
+    if wants_json:
+        return JsonResponse({
+            "ok": True,
+            "created": created,
+            "message": message,
+            "student_name": student.full_name or student.username,
+            "invited_at": timezone.localtime(invitation.created_at).strftime("%d.%m.%Y %H:%M"),
+        })
+    if created:
+        messages.success(request, message)
+    else:
+        messages.info(request, message)
     return redirect("study_group_detail", group_id=group.id)
 
 @login_required
