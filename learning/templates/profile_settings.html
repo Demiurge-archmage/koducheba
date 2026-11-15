@@ -12,7 +12,7 @@
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_name">
 <div class="field"><label for="full_name">Отображаемое имя</label><input id="full_name" name="full_name" maxlength="100" value="{{ user.full_name }}" required></div>
 <button class="button" type="submit">Сохранить имя</button></form>
-<h2>Логин и пароль</h2>
+<h2 style="margin-top: 30px;">Логин и пароль</h2>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_code">
 <div class="field"><label for="username">Логин (электронная почта)</label><input id="username" name="username" type="email" value="{{ user.username }}" required></div>
 <div class="field"><label for="new_password">Новый пароль</label><input id="new_password" name="new_password" type="password" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять"></div>
