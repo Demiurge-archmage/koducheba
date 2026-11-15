@@ -72,7 +72,7 @@ def _issue_session_email_code(request, user, purpose, subject, intro):
     request.session[f"{purpose}_code_hash"] = _hash_secret(code)
     request.session[f"{purpose}_expires"] = (timezone.now() + timedelta(minutes=10)).timestamp()
     request.session[f"{purpose}_attempts"] = 0
-    _send_auth_email(user, subject, f"{intro}\\n\\nКод: {code}\\nКод действует 10 минут.")
+    _send_auth_email(user, subject, f"{intro}\n\nКод: {code}\nКод действует 10 минут.")
 
 def _check_session_email_code(request, purpose, code):
     expires = request.session.get(f"{purpose}_expires", 0)
@@ -93,7 +93,7 @@ def _issue_session_email_code(request, user, purpose, subject, intro, recipient=
     request.session[f"{purpose}_code_hash"] = _hash_secret(code)
     request.session[f"{purpose}_expires"] = (timezone.now() + timedelta(minutes=10)).timestamp()
     request.session[f"{purpose}_attempts"] = 0
-    send_mail(subject, f"{intro}\\n\\nКод: {code}\\nКод действует 10 минут.", settings.DEFAULT_FROM_EMAIL, [recipient or user.email], fail_silently=False)
+    send_mail(subject, f"{intro}\n\nКод: {code}\nКод действует 10 минут.", settings.DEFAULT_FROM_EMAIL, [recipient or user.email], fail_silently=False)
 
 
 def _check_session_email_code(request, purpose, code):

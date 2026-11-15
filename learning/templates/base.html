@@ -48,7 +48,7 @@
             --trigger-hover: #f8faff;
             --trigger-border: #c7d2fe;
             --dropdown-bg: #ffffff;
-            --hero-gradient: linear-gradient(135deg, #fff 0%, #f0f2ff 100%);
+            --hero-bg: #f6f7ff;
             --track-bg: #e9edf5;
             --panel-bg: #fbfbff;
             --shadow: 0 12px 32px rgba(26, 38, 62, .07);
@@ -93,7 +93,7 @@
             --trigger-hover: #17213a;
             --trigger-border: #3a4a70;
             --dropdown-bg: #121a2b;
-            --hero-gradient: linear-gradient(135deg, #121a2b 0%, #17213a 100%);
+            --hero-bg: #141d33;
             --track-bg: #24314b;
             --panel-bg: #17213a;
             --shadow: 0 12px 32px rgba(0, 0, 0, .45);
@@ -245,12 +245,13 @@
         .result-card.fail { border-color: var(--danger-border); background: var(--danger-card); }
         .result-card pre { margin: 6px 0 10px; padding: 9px; border-radius: 8px; background: var(--code-inline); }
         .notice { border-left: 4px solid #f59e0b; padding: 12px 15px; border-radius: 0 10px 10px 0; background: var(--warning-bg); color: var(--warning-text); }
-        /* Общие классы для светлых фрагментов страниц — в тёмной теме перекрашиваются ниже. */
-        .hero-card { background: linear-gradient(135deg, #fff 0%, #f0f2ff 100%); }
+        /* Общие классы для светлых фрагментов страниц — в тёмной теме перекрашиваются ниже.
+           Фон hero-карточек сплошной (не градиент): градиент нельзя плавно перекрасить
+           при анимации смены темы, из-за чего карточки «прыгали» своим цветом. */
+        .hero-card { background: var(--hero-bg); }
         .progress-track { background: #e9edf5; }
         details.soft-panel { background: #fbfbff; }
         /* Оформление страниц, где локально заданы светлые цвета (справочные панели, бланки тестов). */
-        [data-theme="dark"] .hero-card, body[data-theme="dark"] .hero-card { background: var(--hero-gradient); }
         [data-theme="dark"] .progress-track, body[data-theme="dark"] .progress-track { background: var(--track-bg); }
         [data-theme="dark"] details.soft-panel, body[data-theme="dark"] details.soft-panel { background: var(--panel-bg); border-color: var(--border); }
         [data-theme="dark"] .help-panel details,
@@ -263,6 +264,12 @@
         body[data-theme="dark"] .execution-help summary { background: var(--surface-alt); color: var(--text); }
         [data-theme="dark"] .small-button, body[data-theme="dark"] .small-button { background: var(--surface); }
         [data-theme="dark"] .small-button:hover, body[data-theme="dark"] .small-button:hover { background: var(--hover); }
+        /* Основные кнопки в тёмной теме приглушены: светло-индиговый --primary
+           с белым текстом выглядит слишком ярко. */
+        [data-theme="dark"] .button, body[data-theme="dark"] .button,
+        [data-theme="dark"] button.button, body[data-theme="dark"] button.button { background: #4f46e5; border-color: #4f46e5; }
+        [data-theme="dark"] .button:hover, body[data-theme="dark"] .button:hover,
+        [data-theme="dark"] button.button:hover, body[data-theme="dark"] button.button:hover { background: #5a52e8; border-color: #5a52e8; }
         [data-theme="dark"] .quiz-option, body[data-theme="dark"] .quiz-option { background: var(--surface); border-color: var(--border); color: var(--text); }
         [data-theme="dark"] .quiz-option:hover, body[data-theme="dark"] .quiz-option:hover { background: var(--hover); }
         [data-theme="dark"] .quiz-result, body[data-theme="dark"] .quiz-result { background: var(--surface-alt); border-color: var(--border); color: var(--text); }
