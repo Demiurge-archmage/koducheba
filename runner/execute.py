@@ -12,7 +12,7 @@ from pathlib import Path
 MAX_OUTPUT = 16_000
 TEST_TIMEOUT = 2.0
 COMPILE_TIMEOUT = 12.0
-SUPPORTED = {"python", "javascript", "csharp", "java", "cpp"}
+SUPPORTED = {"python", "javascript", "csharp", "java", "cpp", "rust"}
 
 
 def env_for(extra=None):
@@ -79,6 +79,187 @@ def cpp_type(value):
         subtype = cpp_type(value[0]) if value else "nlohmann::json"
         return f"std::vector<{subtype}>"
     return "nlohmann::json"
+
+
+def rust_type(value):
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, int):
+        return "i64"
+    if isinstance(value, float):
+        return "f64"
+    if isinstance(value, str):
+        return "String"
+    if isinstance(value, list):
+        subtype = rust_type(value[0]) if value else "Json"
+        return f"Vec<{subtype}>"
+    return "Json"
+
+
+def rust_conv(expr, typ):
+    if typ == "i64":
+        return f"{expr}.as_i64()"
+    if typ == "f64":
+        return f"{expr}.as_f64()"
+    if typ == "bool":
+        return f"{expr}.as_bool()"
+    if typ == "String":
+        return f"{expr}.as_string()"
+    if typ == "Json":
+        return f"{expr}.clone()"
+    inner = re.fullmatch(r"Vec<(.+)>", typ)
+    if inner:
+        return f"{expr}.array_of(|x| {rust_conv('x', inner.group(1))})"
+    return f"{expr}.clone()"
+
+
+# Минимальный JSON на чистом Rust: в песочнице отключена сеть, поэтому обвязка
+# не может тянуть serde/serde_json — нужен самодостаточный парсер и сериализатор.
+RUST_JSON_RUNTIME = r'''
+#[derive(Clone, Debug)]
+enum Json { Null, B(bool), I(i64), F(f64), S(String), A(Vec<Json>), O(Vec<(String, Json)>) }
+
+impl Json {
+    fn as_i64(&self) -> i64 { match self { Json::I(v) => *v, Json::F(v) => *v as i64, _ => 0 } }
+    fn as_f64(&self) -> f64 { match self { Json::I(v) => *v as f64, Json::F(v) => *v, _ => 0.0 } }
+    fn as_bool(&self) -> bool { matches!(self, Json::B(true)) }
+    fn as_string(&self) -> String { match self { Json::S(s) => s.clone(), _ => String::new() } }
+    fn array_of<T>(&self, f: impl Fn(&Json) -> T) -> Vec<T> {
+        match self { Json::A(items) => items.iter().map(f).collect(), _ => Vec::new() }
+    }
+    fn dump(&self) -> String {
+        match self {
+            Json::Null => "null".to_string(),
+            Json::B(v) => v.to_string(),
+            Json::I(v) => v.to_string(),
+            Json::F(v) => format!("{:?}", v),
+            Json::S(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
+            Json::A(items) => {
+                let parts: Vec<String> = items.iter().map(|v| v.dump()).collect();
+                format!("[{}]", parts.join(","))
+            }
+            Json::O(entries) => {
+                let parts: Vec<String> = entries.iter().map(|(k, v)| format!("\"{}\":{}", k, v.dump())).collect();
+                format!("{{{}}}", parts.join(","))
+            }
+        }
+    }
+}
+
+impl From<i64> for Json { fn from(v: i64) -> Json { Json::I(v) } }
+impl From<i32> for Json { fn from(v: i32) -> Json { Json::I(v as i64) } }
+impl From<u32> for Json { fn from(v: u32) -> Json { Json::I(v as i64) } }
+impl From<usize> for Json { fn from(v: usize) -> Json { Json::I(v as i64) } }
+impl From<f64> for Json { fn from(v: f64) -> Json { Json::F(v) } }
+impl From<f32> for Json { fn from(v: f32) -> Json { Json::F(v as f64) } }
+impl From<bool> for Json { fn from(v: bool) -> Json { Json::B(v) } }
+impl From<String> for Json { fn from(v: String) -> Json { Json::S(v) } }
+impl From<&str> for Json { fn from(v: &str) -> Json { Json::S(v.to_string()) } }
+impl<T: Into<Json>> From<Vec<T>> for Json { fn from(v: Vec<T>) -> Json { Json::A(v.into_iter().map(Into::into).collect()) } }
+
+fn arg_at(args: &Json, i: usize) -> &Json {
+    match args { Json::A(items) => items.get(i).unwrap_or(&Json::Null), _ => &Json::Null }
+}
+
+fn skip_ws(b: &[char], pos: &mut usize) { while *pos < b.len() && b[*pos].is_whitespace() { *pos += 1; } }
+
+fn parse_value(b: &[char], pos: &mut usize) -> Json {
+    skip_ws(b, pos);
+    if *pos >= b.len() { return Json::Null; }
+    match b[*pos] {
+        'n' => { *pos += 4; Json::Null }
+        't' => { *pos += 4; Json::B(true) }
+        'f' => { *pos += 5; Json::B(false) }
+        '"' => Json::S(parse_string(b, pos)),
+        '[' => {
+            *pos += 1;
+            let mut items = Vec::new();
+            skip_ws(b, pos);
+            if *pos < b.len() && b[*pos] == ']' { *pos += 1; return Json::A(items); }
+            loop {
+                items.push(parse_value(b, pos));
+                skip_ws(b, pos);
+                if *pos < b.len() && b[*pos] == ',' { *pos += 1; continue; }
+                if *pos < b.len() && b[*pos] == ']' { *pos += 1; }
+                break;
+            }
+            Json::A(items)
+        }
+        '{' => {
+            *pos += 1;
+            let mut entries = Vec::new();
+            skip_ws(b, pos);
+            if *pos < b.len() && b[*pos] == '}' { *pos += 1; return Json::O(entries); }
+            loop {
+                skip_ws(b, pos);
+                let key = if *pos < b.len() && b[*pos] == '"' { parse_string(b, pos) } else { String::new() };
+                skip_ws(b, pos);
+                if *pos < b.len() && b[*pos] == ':' { *pos += 1; }
+                entries.push((key, parse_value(b, pos)));
+                skip_ws(b, pos);
+                if *pos < b.len() && b[*pos] == ',' { *pos += 1; continue; }
+                if *pos < b.len() && b[*pos] == '}' { *pos += 1; }
+                break;
+            }
+            Json::O(entries)
+        }
+        _ => parse_number(b, pos),
+    }
+}
+
+fn parse_json(input: &str) -> Json { parse_value(&input.chars().collect::<Vec<char>>(), &mut 0usize) }
+
+fn parse_string(b: &[char], pos: &mut usize) -> String {
+    let mut out = String::new();
+    if *pos >= b.len() || b[*pos] != '"' { return out; }
+    *pos += 1;
+    while *pos < b.len() {
+        let c = b[*pos];
+        if c == '"' { *pos += 1; break; }
+        if c == '\\' && *pos + 1 < b.len() {
+            *pos += 1;
+            match b[*pos] {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                'u' => {
+                    let end = (*pos + 5).min(b.len());
+                    let hex: String = b[*pos + 1..end].iter().collect();
+                    if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                        out.push(ch);
+                        *pos += 4;
+                    }
+                }
+                other => out.push(other),
+            }
+            *pos += 1;
+            continue;
+        }
+        out.push(c);
+        *pos += 1;
+    }
+    out
+}
+
+fn parse_number(b: &[char], pos: &mut usize) -> Json {
+    let start = *pos;
+    if *pos < b.len() && b[*pos] == '-' { *pos += 1; }
+    let mut is_float = false;
+    while *pos < b.len() {
+        match b[*pos] {
+            '0'..='9' => *pos += 1,
+            '.' | 'e' | 'E' | '-' | '+' => { is_float = true; *pos += 1; }
+            _ => break,
+        }
+    }
+    let text: String = b[start..*pos].iter().collect();
+    if is_float {
+        text.parse::<f64>().map(Json::F).unwrap_or(Json::Null)
+    } else {
+        text.parse::<i64>().map(Json::I).or_else(|_| text.parse::<f64>().map(Json::F)).unwrap_or(Json::Null)
+    }
+}
+'''
 
 
 def compile_submission(payload, root):
@@ -209,6 +390,42 @@ int main() {{
         if not ok:
             raise RuntimeError(("Компиляция C++ превысила лимит времени." if timed_out else "Ошибка компиляции C++:\n" + output)[:MAX_OUTPUT])
         return {"kind": "cpp", "binary": str(binary), "root": str(root)}
+
+    if language == "rust":
+        if mode == "program":
+            source = code
+        else:
+            function_name = payload.get("function_name", "")
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name):
+                raise RuntimeError("Имя функции должно быть допустимым идентификатором Rust.")
+            cases = payload.get("tests") or []
+            sample_args = cases[0].get("input_data", []) if cases else []
+            if not isinstance(sample_args, list):
+                raise RuntimeError("Для Rust в режиме функции args должен быть JSON-массив.")
+            types = [rust_type(arg) for arg in sample_args]
+            call_args = ", ".join(rust_conv(f"arg_at(&args, {i})", typ) for i, typ in enumerate(types))
+            source = (
+                RUST_JSON_RUNTIME
+                + "\n// ----- код ученика -----\n"
+                + code
+                + "\n// ----- проверяющая обвязка -----\n"
+                + "fn main() {\n"
+                + '    let args_raw = std::env::var("ARGS_JSON").unwrap_or_else(|_| "[]".to_string());\n'
+                + "    let args = parse_json(&args_raw);\n"
+                + f"    let result = {function_name}({call_args});\n"
+                + '    println!("{}", Json::from(result).dump());\n'
+                + "}\n"
+            )
+        source_path = root / "solution.rs"
+        binary = root / "solution"
+        source_path.write_text(source, encoding="utf-8")
+        ok, output, timed_out = run_process(
+            ["rustc", "--edition", "2021", "-O", str(source_path), "-o", str(binary)],
+            cwd=root, timeout=COMPILE_TIMEOUT,
+        )
+        if not ok:
+            raise RuntimeError(("Компиляция Rust превысила лимит времени." if timed_out else "Ошибка компиляции Rust:\n" + output)[:MAX_OUTPUT])
+        return {"kind": "rust", "binary": str(binary), "root": str(root)}
 
     raise RuntimeError("Выбран неподдерживаемый язык.")
 

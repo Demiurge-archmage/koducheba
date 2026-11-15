@@ -15,7 +15,7 @@ IMAGE = os.environ.get("SANDBOX_IMAGE", "code-runner:latest")
 MAX_BODY = 128 * 1024
 MAX_CODE = 50_000
 MAX_TESTS = 50
-SUPPORTED_LANGUAGES = {"python", "javascript", "csharp", "java", "cpp"}
+SUPPORTED_LANGUAGES = {"python", "javascript", "csharp", "java", "cpp", "rust"}
 client = docker.from_env(timeout=8)
 
 

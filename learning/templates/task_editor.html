@@ -52,7 +52,7 @@
 
         <form id="code-form" autocomplete="off">
             {% csrf_token %}
-            {% if task.allowed_languages|length > 1 %}<div class="field"><label for="language">Язык программирования</label><select id="language" name="language">{% for lang in task.allowed_languages %}<option value="{{ lang }}">{% if lang == 'python' %}Python{% elif lang == 'javascript' %}JavaScript{% elif lang == 'csharp' %}C#{% elif lang == 'java' %}Java{% elif lang == 'cpp' %}C++{% else %}{{ lang }}{% endif %}</option>{% endfor %}</select></div>{% else %}<input type="hidden" id="language" name="language" value="{{ task.allowed_languages.0|default:'python' }}">{% endif %}
+            {% if task.allowed_languages|length > 1 %}<div class="field"><label for="language">Язык программирования</label><select id="language" name="language">{% for lang in task.allowed_languages %}<option value="{{ lang }}">{% if lang == 'python' %}Python{% elif lang == 'javascript' %}JavaScript{% elif lang == 'csharp' %}C#{% elif lang == 'java' %}Java{% elif lang == 'cpp' %}C++{% elif lang == 'rust' %}Rust{% else %}{{ lang }}{% endif %}</option>{% endfor %}</select></div>{% else %}<input type="hidden" id="language" name="language" value="{{ task.allowed_languages.0|default:'python' }}">{% endif %}
             <label for="code">Ваш код</label>
             <textarea id="code" class="code-editor" name="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="{% if task.execution_mode == 'function' %}# Определите функцию {{ task.function_name }}...{% else %}# Напишите решение здесь...{% endif %}">{{ saved_code }}</textarea>
             <div class="actions">
@@ -106,6 +106,15 @@ int main() {
   std::cout << a + b << '\n';
   return 0;
 }</pre></details>
+                <details><summary>Rust</summary><pre>use std::io::{self, BufRead, Write};
+
+fn main() {
+    let stdin = io::stdin();
+    let mut input = stdin.lock().lines().map(|l| l.unwrap());
+    let a: i64 = input.next().unwrap().trim().parse().unwrap();
+    let b: i64 = input.next().unwrap().trim().parse().unwrap();
+    writeln!(io::stdout(), "{}", a + b).unwrap();
+}</pre></details>
                 <p>Если ввод не нужен, укажи <code>"input": ""</code>. Не добавляй отладочные сообщения в вывод: они тоже участвуют в сравнении. Каждый тест запускает программу отдельно; время выполнения самой программы — до 2 секунд. Компиляция выполняется до запуска тестов.</p>
             </div>
         </details>
@@ -113,7 +122,7 @@ int main() {
         <details class="execution-help">
             <summary>Как проверяется режим «Функция»?</summary>
             <div class="help-body"><p>Система вызывает функцию <code>{{ task.function_name }}</code> с аргументами из <code>args</code> каждого теста и сравнивает <strong>возвращаемое значение</strong> с <code>expected</code>. Просто напечатать ответ недостаточно — функция должна вернуть его через <code>return</code>.</p>
-                <p><strong>Особенности компилируемых языков:</strong> в Java метод должен находиться в классе <code>Solution</code>; в C# — в классе с методом нужного имени; в C++ функция должна быть объявлена на верхнем уровне. Для C++ типы аргументов выводятся из первого теста, поэтому первый тест должен показывать обычные типы аргументов (для массивов — непустой массив с нужным типом элементов). Параметры должны соответствовать одной и той же сигнатуре во всех тестах.</p>
+                <p><strong>Особенности компилируемых языков:</strong> в Java метод должен находиться в классе <code>Solution</code>; в C# — в классе с методом нужного имени; в C++ и Rust функция должна быть объявлена на верхнем уровне. Для C++ и Rust типы аргументов выводятся из первого теста, поэтому первый тест должен показывать обычные типы аргументов (для массивов — непустой массив с нужным типом элементов). Параметры должны соответствовать одной и той же сигнатуре во всех тестах.</p>
                 <details><summary>Пример функции для C#</summary><pre>public class Solution {
   public static int add_numbers(int a, int b) => a + b;
 }</pre></details>
@@ -121,6 +130,7 @@ int main() {
   public static int add_numbers(int a, int b) { return a + b; }
 }</pre></details>
                 <details><summary>Пример функции для C++</summary><pre>int add_numbers(long long a, long long b) { return a + b; }</pre></details>
+                <details><summary>Пример функции для Rust</summary><pre>fn add_numbers(a: i64, b: i64) -> i64 { a + b }</pre></details>
             </div>
         </details>
         {% endif %}

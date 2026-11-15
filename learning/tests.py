@@ -49,6 +49,19 @@ class SubmissionViewsTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Submission.objects.exists())
 
+    def test_rust_language_accepted_when_allowed(self):
+        self.task.allowed_languages = ["rust"]
+        self.task.save(update_fields=["allowed_languages"])
+        self.client.force_login(self.student)
+        with patch("learning.views.execute_submission.delay") as enqueue:
+            response = self.client.post(
+                reverse("check_code"),
+                data=json.dumps({"task_id": self.task.pk, "language": "rust", "code": "fn main() {}"}),
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 202)
+        enqueue.assert_called_once()
+
     def test_student_cannot_read_other_users_submission(self):
         submission = Submission.objects.create(user=self.teacher, task=self.task, code="pass")
         self.client.force_login(self.student)

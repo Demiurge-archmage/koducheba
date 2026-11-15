@@ -754,7 +754,7 @@ def check_code(request):
         return JsonResponse({"error": "Не указаны задача или код"}, status=400)
     if len(code) > settings.MAX_SUBMISSION_CODE_LENGTH:
         return JsonResponse({"error": "Код слишком длинный (максимум 50 000 символов)."}, status=413)
-    if language not in ("python", "javascript", "csharp", "java", "cpp"):
+    if language not in ("python", "javascript", "csharp", "java", "cpp", "rust"):
         return JsonResponse({"error": "Выбран неподдерживаемый язык."}, status=400)
 
     task = get_object_or_404(visible_tasks_for_user(request.user), pk=task_id)
@@ -1038,7 +1038,7 @@ def _task_form_context(task, module=None):
         "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
         "quiz_json": _quiz_form_json(task),
         "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
-        "allowed_languages": task.allowed_languages if task and task.allowed_languages else ["python", "javascript", "csharp", "java", "cpp"],
+        "allowed_languages": task.allowed_languages if task and task.allowed_languages else ["python", "javascript", "csharp", "java", "cpp", "rust"],
         "function_parameters_json": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
     }
 
@@ -1062,7 +1062,7 @@ def _add_task_context(module, *, allowed_languages=None):
     return {
         "module": module,
         "task": None,
-        "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp"],
+        "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp", "rust"],
         "form_values": defaults,
         "test_cases_json": "",
         "quiz_json": "",
@@ -1116,7 +1116,7 @@ def add_task(request, module_id):
     function_name = request.POST.get("function_name", "").strip()
     return_type = request.POST.get("return_type", "any")
     feedback_mode = request.POST.get("feedback_mode", Task.FEEDBACK_DETAILED)
-    allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp")]
+    allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp", "rust")]
     expected_output = request.POST.get("expected_output", "")
 
     try:
@@ -1212,7 +1212,7 @@ def _validate_task_payload(task_data, *, index=None):
         raise ValueError(f"{where}порядок задачи должен быть целым числом")
 
     execution_mode = task_data.get("execution_mode", Task.EXECUTION_PROGRAM)
-    allowed_languages = task_data.get("allowed_languages", ["python", "javascript", "csharp", "java", "cpp"])
+    allowed_languages = task_data.get("allowed_languages", ["python", "javascript", "csharp", "java", "cpp", "rust"])
     function_name = task_data.get("function_name", "")
     function_parameters = task_data.get("function_parameters", [])
     return_type = task_data.get("return_type", "any")
@@ -1220,8 +1220,8 @@ def _validate_task_payload(task_data, *, index=None):
     quiz_questions = task_data.get("quiz_questions", [])
     if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
         raise ValueError(f"{where}execution_mode должен быть program или function")
-    if not isinstance(allowed_languages, list) or not allowed_languages or any(lang not in ("python", "javascript", "csharp", "java", "cpp") for lang in allowed_languages):
-        raise ValueError(f"{where}allowed_languages должен содержать один или несколько поддерживаемых языков: python, javascript, csharp, java, cpp")
+    if not isinstance(allowed_languages, list) or not allowed_languages or any(lang not in ("python", "javascript", "csharp", "java", "cpp", "rust") for lang in allowed_languages):
+        raise ValueError(f"{where}allowed_languages должен содержать один или несколько поддерживаемых языков: python, javascript, csharp, java, cpp, rust")
     if execution_mode == Task.EXECUTION_FUNCTION and (not isinstance(function_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)):
         raise ValueError(f"{where}для режима function требуется корректный function_name")
     if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
@@ -1478,7 +1478,7 @@ def edit_task(request, task_id):
         function_name = request.POST.get("function_name", "").strip()
         return_type = request.POST.get("return_type", task.return_type)
         feedback_mode = request.POST.get("feedback_mode", task.feedback_mode)
-        allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp")]
+        allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp", "rust")]
         expected_output = request.POST.get("expected_output", "")
         try:
             if not title or len(title) > 200 or not description:

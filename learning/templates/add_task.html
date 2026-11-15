@@ -116,7 +116,7 @@
                     <li><strong>Имя функции</strong> — точное имя, которое ученик должен реализовать, например <code>add_numbers</code>.</li>
                     <li><strong>Параметры</strong> — JSON-массив имён параметров, например <code>["a", "b"]</code>. Это описание сигнатуры для ученика; фактические значения каждого вызова задаются в <code>args</code> тестов.</li>
                     <li><strong>Тип результата</strong> — тип возвращаемого значения: число, строка, логическое значение, массив, объект или <code>null</code>. «Любой JSON-тип» не ограничивает тип.</li>
-                    <li><strong>Для C#, Java и C++</strong> функция должна иметь статическую сигнатуру: типы параметров определяются кодом ученика. В C++ проверяющая обвязка выводит типы аргументов из первого теста; не используй в нём пустой массив, если ожидается типизированный вектор.</li>
+                    <li><strong>Для C#, Java, C++ и Rust</strong> функция должна иметь статическую сигнатуру: типы параметров определяются кодом ученика. В C++ и Rust проверяющая обвязка выводит типы аргументов из первого теста; не используй в нём пустой массив, если ожидается типизированный вектор.</li>
                 </ul>
                 <p>Для примера с суммой укажи имя <code>add_numbers</code>, параметры <code>["a", "b"]</code>, тип результата «Число» и тесты с числовыми значениями без кавычек.</p>
             </div>
@@ -187,7 +187,8 @@
                 <label class="inline-label"><input type="checkbox" name="allowed_languages" value="csharp" {% if 'csharp' in allowed_languages %}checked{% endif %}> C#</label>
                 <label class="inline-label"><input type="checkbox" name="allowed_languages" value="java" {% if 'java' in allowed_languages %}checked{% endif %}> Java</label>
                 <label class="inline-label"><input type="checkbox" name="allowed_languages" value="cpp" {% if 'cpp' in allowed_languages %}checked{% endif %}> C++</label>
-                <p class="field-help">Отметь хотя бы один язык. Ученик сможет отправлять решение только на выбранных языках. Для C#, Java и C++ компиляция выполняется в изолированной среде.</p>
+                <label class="inline-label"><input type="checkbox" name="allowed_languages" value="rust" {% if 'rust' in allowed_languages %}checked{% endif %}> Rust</label>
+                <p class="field-help">Отметь хотя бы один язык. Ученик сможет отправлять решение только на выбранных языках. Компиляторы C#, Java, C++ и Rust запускаются в изолированной среде.</p>
             </div>
 
             <div id="function-settings" class="card" style="padding:16px;margin-bottom:18px;">
