@@ -13,8 +13,8 @@
       <p class="muted">Если у вас уже есть аккаунт, сначала войдите в него, а затем откройте эту ссылку снова. Иначе заполните форму для создания нового аккаунта преподавателя.</p>
       <form method="post">
         {% csrf_token %}
-        <div class="field"><label for="full_name">Имя</label><input id="full_name" name="full_name" maxlength="100" required autocomplete="name"></div>
-        <div class="field"><label for="username">Логин</label><input id="username" name="username" maxlength="150" required autocomplete="username"></div>
+        <div class="field"><label for="full_name">Имя</label><input type="text" id="full_name" name="full_name" maxlength="100" required autocomplete="name"></div>
+        <div class="field"><label for="username">Логин</label><input type="text" id="username" name="username" maxlength="150" required autocomplete="username"></div>
         <div class="field"><label for="password">Пароль</label><input id="password" type="password" name="password" required autocomplete="new-password"></div>
         <button class="button" type="submit">Создать аккаунт и принять приглашение</button>
       </form>

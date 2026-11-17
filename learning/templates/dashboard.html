@@ -99,6 +99,34 @@
 </div>
 
 {% if is_student_view %}
+<section class="card" style="margin-bottom: 28px;">
+    <div class="section-heading" style="margin-bottom: 14px;">
+        <div>
+            <div class="eyebrow">Ваша активность</div>
+            <h2 style="margin-top: 8px;">Статистика</h2>
+        </div>
+        <p class="muted" style="margin: 0;">Решено задач всего: <strong>{{ stats.solved_total }}</strong></p>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; align-items: end;">
+        <div>
+            <p style="margin: 0 0 4px;">Серия дней с решёнными задачами</p>
+            <p style="margin: 0; font-size: 2.2rem; font-weight: 800; color: var(--primary);">{{ stats.streak }} <span style="font-size: 1rem; font-weight: 650; color: var(--muted);">дн.</span></p>
+            <p class="muted" style="font-size: .85rem; margin: 4px 0 0;">Решите хотя бы одну задачу сегодня, чтобы продолжить серию.</p>
+        </div>
+        <div>
+            <p style="margin: 0 0 8px;">Решённые задачи по неделям (последние 12 недель)</p>
+            <div style="display: flex; align-items: flex-end; gap: 4px; height: 72px;" role="img" aria-label="График решённых задач по неделям">
+                {% for count in stats.week_counts %}
+                <div title="Неделя {{ forloop.counter }}: {{ count }} задач" style="flex: 1; height: {% widthratio count stats.max_week 68 %}px; min-height: {% if count %}4{% else %}2{% endif %}px; border-radius: 3px 3px 0 0; background: {% if count %}var(--primary){% else %}var(--track-bg){% endif %};"></div>
+                {% endfor %}
+            </div>
+            <div style="display: flex; justify-content: space-between; gap: 4px; font-size: .75rem; color: var(--muted); margin-top: 4px;"><span>12 нед. назад</span><span>сейчас</span></div>
+        </div>
+    </div>
+</section>
+{% endif %}
+
+{% if is_student_view %}
     {% for section in group_sections %}
     <details class="card" style="margin-bottom: 16px;" {% if forloop.first %}open{% endif %}>
         <summary style="cursor: pointer; font-size: 1.15rem; font-weight: 800; color: var(--primary);">{{ section.group.name }} <span class="muted" style="font-size: .9rem; font-weight: 500;">— преподаватель: {{ section.group.teacher.full_name|default:section.group.teacher.username }} · {{ section.modules|length }} мод.</span></summary>

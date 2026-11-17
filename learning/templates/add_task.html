@@ -14,8 +14,6 @@
     .inline-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 18px 0 0; font-weight: 500; }
     .inline-label input { width: auto; }
     .quick-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
-    .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .9rem; }
-    .small-button:hover { background: var(--hover); }
     .field-error { color: var(--danger); font-weight: 650; }
     .required-note { font-size: .9rem; color: var(--muted); }
 </style>
@@ -159,7 +157,7 @@
         <form method="post">{% csrf_token %}
             <div class="field">
                 <label for="title">Название задачи *</label>
-                <input id="title" name="title" maxlength="200" required value="{{ form_values.title }}" placeholder="Например, Сумма двух чисел">
+                <input type="text" id="title" name="title" maxlength="200" required value="{{ form_values.title }}" placeholder="Например, Сумма двух чисел">
                 <p class="field-help">Короткое название, которое ученик увидит в списке задач.</p>
             </div>
             <div class="field">
@@ -196,12 +194,12 @@
                 <p class="field-help" style="margin-bottom:16px;">Заполняются, если выбран режим «Функция».</p>
                 <div class="field">
                     <label for="function_name">Имя функции</label>
-                    <input id="function_name" name="function_name" placeholder="Например, add_numbers" value="{{ form_values.function_name }}">
+                    <input type="text" id="function_name" name="function_name" placeholder="Например, add_numbers" value="{{ form_values.function_name }}">
                     <p class="field-help">Имя должно совпадать с тем, которое ученик использует в своём решении.</p>
                 </div>
                 <div class="field">
                     <label for="function_parameters">Имена параметров (JSON-массив строк)</label>
-                    <input id="function_parameters" name="function_parameters" value="{{ form_values.function_parameters|default:'[]' }}" placeholder='["a", "b"]'>
+                    <input type="text" id="function_parameters" name="function_parameters" value="{{ form_values.function_parameters|default:'[]' }}" placeholder='["a", "b"]'>
                     <p class="field-help">Например, для <code>add_numbers(a, b)</code> укажи <code>["a", "b"]</code>. Квадратные скобки и двойные кавычки обязательны.</p>
                 </div>
                 <div class="field" style="margin-bottom:0;">

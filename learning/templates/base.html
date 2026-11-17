@@ -203,6 +203,11 @@
         .button.secondary, button.button.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
         .button.secondary:hover, button.button.secondary:hover { background: var(--surface-alt); }
         .button:disabled, button.button:disabled { opacity: .6; cursor: wait; }
+        .small-button {
+            border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px;
+            background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .9rem;
+        }
+        .small-button:hover { background: var(--hover); }
         .messages { display: grid; gap: 8px; margin: 0 0 22px; }
         .message { padding: 12px 15px; border-radius: 12px; background: var(--info-bg); color: var(--primary-link-hover); }
         [data-theme="dark"] .message,
@@ -227,12 +232,21 @@
         .prose pre, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
         .site-footer { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 24px 0 34px; border-top: 1px solid var(--border); color: var(--muted); font-size: .88rem; }
         label { display: block; font-weight: 700; margin-bottom: 7px; }
-        input[type="text"], input[type="password"], input[type="email"], input[type="search"], textarea, input[type="file"] {
+        input[type="text"], input[type="password"], input[type="email"], input[type="search"], input:not([type]), textarea, select {
             width: 100%; border: 1px solid var(--input-border); border-radius: 10px; padding: 11px 12px;
             background: var(--surface); color: var(--text);
         }
+        /* input:not([type]) — поля ввода без атрибута type (по умолчанию text),
+           чтобы они не выпадали в браузерный стиль; select — по той же схеме. */
+        select { cursor: pointer; }
         input::placeholder, textarea::placeholder { color: var(--muted); }
         textarea { resize: vertical; }
+        input[type="file"] { width: 100%; border: 1px solid var(--input-border); border-radius: 10px; padding: 8px; background: var(--surface); color: var(--text); }
+        input[type="file"]::file-selector-button {
+            margin-right: 12px; padding: 8px 13px; border: 1px solid var(--border); border-radius: 9px;
+            background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; font-weight: 650; cursor: pointer;
+        }
+        input[type="file"]::file-selector-button:hover { background: var(--hover); }
         .field { margin-bottom: 18px; }
         .code-editor {
             width: 100%; min-height: 290px; padding: 16px; border: 1px solid var(--code-border);
@@ -286,6 +300,19 @@
             .task-row .button { width: 100%; }
             .task-row .actions { flex-wrap: wrap; justify-content: flex-start; }
         }
+        /* Широкоформатные экраны: на мониторах от ~1600px контент занимает больше
+           полезной ширины, чтобы страница не сжималась в узкую колонку. */
+        @media (min-width: 1600px) {
+            .nav, .container, .site-footer { width: min(1320px, calc(100% - 64px)); }
+        }
+        @media (min-width: 2100px) {
+            .nav, .container, .site-footer { width: min(1520px, calc(100% - 96px)); }
+        }
+        /* Ограничение длины строки для читаемости длинных текстов. */
+        .prose { max-width: 78ch; }
+        /* Индикатор ожидания (вращающийся символ) в статусах. */
+        .spin { display: inline-block; animation: kimi-spin 1s linear infinite; }
+        @keyframes kimi-spin { to { transform: rotate(360deg); } }
     </style>
 </head>
 <body data-theme="{{ theme_resolved }}">

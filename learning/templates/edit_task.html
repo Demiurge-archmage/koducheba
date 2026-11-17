@@ -14,8 +14,6 @@
     .inline-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 18px 0 0; font-weight: 500; }
     .inline-label input { width: auto; }
     .quick-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
-    .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .9rem; }
-    .small-button:hover { background: var(--hover); }
     .field-error { color: var(--danger); font-weight: 650; }
     .required-note { font-size: .9rem; color: var(--muted); }
 </style>
@@ -151,14 +149,14 @@
     </section>
 
     <section class="card"><form method="post">{% csrf_token %}
-        <div class="field"><label for="title">Название задачи *</label><input id="title" name="title" maxlength="200" required value="{{ form_values.title|default:task.title }}"></div>
+        <div class="field"><label for="title">Название задачи *</label><input type="text" id="title" name="title" maxlength="200" required value="{{ form_values.title|default:task.title }}"></div>
         <div class="field"><label for="description">Условие задачи *</label><textarea id="description" name="description" rows="5" required>{{ form_values.description|default:task.description }}</textarea></div>
         <div class="field"><label for="examples">Примеры и подсказки</label><textarea id="examples" name="examples" rows="4">{{ form_values.examples|default:task.examples }}</textarea></div>
         <div class="field"><label for="execution_mode">Способ проверки</label><select id="execution_mode" name="execution_mode"><option value="program" {% if task.execution_mode == 'program' %}selected{% endif %}>Программа — сравнивать вывод</option><option value="function" {% if task.execution_mode == 'function' %}selected{% endif %}>Функция — сравнивать возвращаемое значение</option></select></div>
         <div class="field"><label>Разрешённые языки</label><div style="display:flex;gap:18px;flex-wrap:wrap"><label><input type="checkbox" name="allowed_languages" value="python" {% if 'python' in allowed_languages %}checked{% endif %}> Python</label><label><input type="checkbox" name="allowed_languages" value="javascript" {% if 'javascript' in allowed_languages %}checked{% endif %}> JavaScript</label><label><input type="checkbox" name="allowed_languages" value="csharp" {% if 'csharp' in allowed_languages %}checked{% endif %}> C#</label><label><input type="checkbox" name="allowed_languages" value="java" {% if 'java' in allowed_languages %}checked{% endif %}> Java</label><label><input type="checkbox" name="allowed_languages" value="cpp" {% if 'cpp' in allowed_languages %}checked{% endif %}> C++</label><label><input type="checkbox" name="allowed_languages" value="rust" {% if 'rust' in allowed_languages %}checked{% endif %}> Rust</label></div><p class="muted">Компиляторы C#, Java, C++ и Rust запускаются внутри изолированной среды.</p></div>
         <div id="function-settings" class="card" style="padding:16px;margin-bottom:18px;"><h3>Настройки функции</h3>
-            <div class="field"><label for="function_name">Имя функции</label><input id="function_name" name="function_name" value="{{ form_values.function_name|default:task.function_name }}" placeholder="например, add_numbers"></div>
-            <div class="field"><label for="function_parameters">Имена параметров (JSON-массив строк)</label><input id="function_parameters" name="function_parameters" value="{{ form_values.function_parameters|default:function_parameters_json }}" placeholder='["a", "b"]'></div>
+            <div class="field"><label for="function_name">Имя функции</label><input type="text" id="function_name" name="function_name" value="{{ form_values.function_name|default:task.function_name }}" placeholder="например, add_numbers"></div>
+            <div class="field"><label for="function_parameters">Имена параметров (JSON-массив строк)</label><input type="text" id="function_parameters" name="function_parameters" value="{{ form_values.function_parameters|default:function_parameters_json }}" placeholder='["a", "b"]'></div>
             <div class="field"><label for="return_type">Тип результата</label><select id="return_type" name="return_type"><option value="any" {% if task.return_type == 'any' %}selected{% endif %}>Любой JSON-тип</option><option value="number" {% if task.return_type == 'number' %}selected{% endif %}>Число</option><option value="string" {% if task.return_type == 'string' %}selected{% endif %}>Строка</option><option value="boolean" {% if task.return_type == 'boolean' %}selected{% endif %}>Логическое значение</option><option value="array" {% if task.return_type == 'array' %}selected{% endif %}>Массив</option><option value="object" {% if task.return_type == 'object' %}selected{% endif %}>Объект</option><option value="null" {% if task.return_type == 'null' %}selected{% endif %}>null</option></select></div>
         </div>
         <div class="field"><label for="expected_output">Ожидаемый вывод (для режима «Программа»)</label><textarea id="expected_output" name="expected_output" rows="3">{{ form_values.expected_output|default:expected_output }}</textarea></div>

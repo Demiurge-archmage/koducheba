@@ -264,15 +264,20 @@ class GroupInvitation(models.Model):
 class SiteNotification(models.Model):
     TYPE_GROUP_INVITATION = "group_invitation"
     TYPE_GROUP_INVITATION_RESPONSE = "group_invitation_response"
+    TYPE_ASSIGNMENT = "assignment"
+    TYPE_COMMENT = "comment"
     TYPE_CHOICES = [
         (TYPE_GROUP_INVITATION, "Приглашение в группу"),
         (TYPE_GROUP_INVITATION_RESPONSE, "Ответ на приглашение"),
+        (TYPE_ASSIGNMENT, "Новое учебное назначение"),
+        (TYPE_COMMENT, "Комментарий преподавателя"),
     ]
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="site_notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="caused_site_notifications")
     group = models.ForeignKey(StudyGroup, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
     invitation = models.ForeignKey(GroupInvitation, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
     notification_type = models.CharField(max_length=32, choices=TYPE_CHOICES)
     message = models.CharField(max_length=300)
     is_read = models.BooleanField(default=False)
@@ -315,3 +320,52 @@ class TrustedDevice(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["user", "expires_at"], name="trusted_device_user_exp_idx")]
+
+
+class AssignmentDeadline(models.Model):
+    """Дедлайн назначения модуля или отдельной задачи учебной группе.
+
+    Ровно одно из полей module/task заполнено. Хранится отдельно от M2M
+    связей назначений, чтобы не перестраивать существующие таблицы.
+    """
+
+    group = models.ForeignKey(StudyGroup, on_delete=models.CASCADE, related_name="assignment_deadlines")
+    module = models.ForeignKey(Module, on_delete=models.CASCADE, null=True, blank=True, related_name="assignment_deadlines")
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, null=True, blank=True, related_name="assignment_deadlines")
+    deadline = models.DateTimeField()
+    reminder_sent = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["deadline", "reminder_sent"], name="deadline_due_idx")]
+
+    def __str__(self):
+        target = self.module or self.task
+        return f"{self.group.name} — {target} — до {self.deadline:%d.%m.%Y %H:%M}"
+
+
+class TaskComment(models.Model):
+    """Комментарий преподавателя по задаче конкретного ученика.
+
+    Ученик видит его на странице задачи; при создании или изменении
+    ученику уходит письмо и появляется уведомление на сайте.
+    """
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="teacher_comments")
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_task_comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="authored_task_comments")
+    text = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task", "student"],
+                name="unique_task_student_comment",
+            )
+        ]
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"{self.task.title} — {self.student.username}"

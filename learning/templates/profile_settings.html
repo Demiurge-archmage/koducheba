@@ -1,20 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Настройки аккаунта{% endblock %}
 {% block content %}
-<style>
-  .small-button { border: 1px solid var(--border); border-radius: 9px; padding: 9px 13px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: .88rem; white-space: nowrap; }
-  .small-button:hover { background: var(--hover); }
-</style>
 <section class="card narrow"><p class="eyebrow">Личный кабинет</p><h1>Настройки аккаунта</h1>
 {% if awaiting_code %}
 <p class="muted">{% if awaiting_new_email_code %}Введите код, отправленный на новый адрес электронной почты.{% else %}Введите код, отправленный на текущую электронную почту.{% endif %} Код действует 10 минут.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="{% if awaiting_new_email_code %}confirm_new_email{% else %}confirm{% endif %}">
-<div class="field"><label for="code">Шестизначный код</label><input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required></div>
+<div class="field"><label for="code">Шестизначный код</label><input type="text" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required></div>
 <button class="button" type="submit">Подтвердить изменения</button></form>
 {% else %}
 <p class="muted">Отображаемое имя меняется сразу. Для изменения логина или пароля потребуется подтверждение по электронной почте.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_name">
-<div class="field"><label for="full_name">Отображаемое имя</label><input id="full_name" name="full_name" maxlength="100" value="{{ user.full_name }}" required>
+<div class="field"><label for="full_name">Отображаемое имя</label><input type="text" id="full_name" name="full_name" maxlength="100" value="{{ user.full_name }}" required>
 <p class="muted" id="full-name-counter" style="font-size:.82rem;margin:4px 0 0;"></p></div>
 <button class="button" type="submit">Сохранить имя</button></form>
 <h2 style="margin-top: 30px;">Логин и пароль</h2>

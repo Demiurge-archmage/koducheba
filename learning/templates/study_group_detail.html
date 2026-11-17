@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load notification_tags %}
 
 {% block title %}{{ study_group.name }} — КодУчёба{% endblock %}
 
@@ -14,15 +15,23 @@
 <section class="card" style="margin-bottom: 24px;">
     <div class="eyebrow">Учебные материалы</div>
     <h2 style="margin-top: 8px;">Назначить модули группе</h2>
-    <p class="muted">Если назначить модуль, группа получит доступ ко всем его задачам, кроме задач, которым явно назначены другие группы. Модули без назначений ученикам не показываются.</p>
+    <p class="muted">Если назначить модуль, группа получит доступ ко всем его задачам, кроме задач, которым явно назначены другие группы. Модули без назначений ученикам не показываются. Дедлайн необязателен — формат <code>ДД.ММ.ГГГГ ЧЧ:ММ</code>; ученикам уйдёт напоминание за сутки.</p>
     <form method="post">
         {% csrf_token %}<input type="hidden" name="assignment_type" value="modules">
         <div class="stack" style="gap: 10px; margin-bottom: 18px;">
             {% for module in available_modules %}
-            <label style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin: 0;">
-                <input type="checkbox" name="module_ids" value="{{ module.id }}" {% if module.id in assigned_module_ids %}checked{% endif %} style="margin-top: 6px;">
-                <span><strong>{{ module.title }}</strong><span class="muted" style="display: block; font-weight: 400;">{{ module.tasks.count }} задач</span></span>
-            </label>
+            {% with deadline=module_deadlines|get_item:module.id %}
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; margin: 0; flex: 1; min-width: 220px;">
+                    <input type="checkbox" name="module_ids" value="{{ module.id }}" {% if module.id in assigned_module_ids %}checked{% endif %} style="margin-top: 6px;">
+                    <span><strong>{{ module.title }}</strong><span class="muted" style="display: block; font-weight: 400;">{{ module.tasks.count }} задач</span></span>
+                </label>
+                <label style="margin: 0; font-weight: 500; font-size: .85rem; display: flex; align-items: center; gap: 6px;">
+                    Дедлайн
+                    <input type="text" name="module_{{ module.id }}" value="{% if deadline %}{{ deadline.deadline|date:"d.m.Y H:i" }}{% endif %}" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" style="width: 170px; padding: 7px 9px;">
+                </label>
+            </div>
+            {% endwith %}
             {% empty %}<p class="muted">У вас пока нет своих модулей.</p>{% endfor %}
         </div>
         <button class="button" type="submit">Сохранить назначение модулей</button>
@@ -32,19 +41,34 @@
 <section class="card" style="margin-bottom: 24px;">
     <div class="eyebrow">Точечное назначение</div>
     <h2 style="margin-top: 8px;">Назначить отдельные задачи</h2>
-    <p class="muted">Используйте это, если не хотите открывать группе целый модуль. Если задача назначена хотя бы одной группе, она больше не наследует доступ от модуля — доступ получают только явно выбранные группы.</p>
+    <p class="muted">Используйте это, если не хотите открывать группе целый модуль. Если задача назначена хотя бы одной группе, она больше не наследует доступ от модуля — доступ получают только явно выбранные группы. Дедлайн необязателен — формат <code>ДД.ММ.ГГГГ ЧЧ:ММ</code>.</p>
     <form method="post">
         {% csrf_token %}<input type="hidden" name="assignment_type" value="tasks">
         <div class="stack" style="gap: 10px; margin-bottom: 18px;">
             {% for task in available_tasks %}
-            <label style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin: 0;">
-                <input type="checkbox" name="task_ids" value="{{ task.id }}" {% if task.id in assigned_task_ids %}checked{% endif %} style="margin-top: 6px;">
-                <span><strong>{{ task.title }}</strong><span class="muted" style="display: block; font-weight: 400;">Модуль: {{ task.module.title }}</span></span>
-            </label>
+            {% with deadline=task_deadlines|get_item:task.id %}
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; margin: 0; flex: 1; min-width: 220px;">
+                    <input type="checkbox" name="task_ids" value="{{ task.id }}" {% if task.id in assigned_task_ids %}checked{% endif %} style="margin-top: 6px;">
+                    <span><strong>{{ task.title }}</strong><span class="muted" style="display: block; font-weight: 400;">Модуль: {{ task.module.title }}</span></span>
+                </label>
+                <label style="margin: 0; font-weight: 500; font-size: .85rem; display: flex; align-items: center; gap: 6px;">
+                    Дедлайн
+                    <input type="text" name="task_{{ task.id }}" value="{% if deadline %}{{ deadline.deadline|date:"d.m.Y H:i" }}{% endif %}" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" style="width: 170px; padding: 7px 9px;">
+                </label>
+            </div>
+            {% endwith %}
             {% empty %}<p class="muted">У вас пока нет своих задач.</p>{% endfor %}
         </div>
         <button class="button" type="submit">Сохранить назначение задач</button>
     </form>
+</section>
+
+<section class="card" style="margin-bottom: 24px;">
+    <div class="eyebrow">Успеваемость</div>
+    <h2 style="margin-top: 8px;">Дашборд группы</h2>
+    <p class="muted">Таблица «ученик × задача»: статусы, число попыток, застрявшие ученики и комментарии с подсказками.</p>
+    <div class="actions" style="margin-top: 12px;"><a class="button" href="{% url 'group_progress' study_group.id %}">Открыть успеваемость →</a></div>
 </section>
 
 <section class="card" style="margin-bottom: 24px;">

@@ -27,8 +27,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
 
-from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, GroupInvitation, SiteNotification, AuthEmailToken, TrustedDevice, QuizQuestion, QuizSubmission
+from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, GroupInvitation, SiteNotification, AuthEmailToken, TrustedDevice, QuizQuestion, QuizSubmission, AssignmentDeadline, TaskComment
 from .tasks import execute_submission, get_test_definitions
+from .emails import send_user_email
 
 
 # Главная страница
@@ -569,8 +570,141 @@ def set_theme(request):
 
 
 # Панель управления
+DEADLINE_REMINDER_WINDOW = timedelta(hours=24)
+
+
+def _group_tasks(group):
+    """Задачи, доступные группе: назначенные напрямую или через назначенный модуль."""
+    return Task.objects.filter(
+        Q(groups=group) | (Q(groups__isnull=True) & Q(module__groups=group))
+    ).distinct().select_related("module").order_by("module__order", "order", "id")
+
+
+def _group_deadline_maps(group):
+    """Дедлайны назначений группы: ({module_id: deadline}, {task_id: deadline})."""
+    module_deadlines = {}
+    task_deadlines = {}
+    for item in AssignmentDeadline.objects.filter(group=group):
+        if item.module_id:
+            module_deadlines[item.module_id] = item
+        elif item.task_id:
+            task_deadlines[item.task_id] = item
+    return module_deadlines, task_deadlines
+
+
+def _save_assignment_deadlines(request, group, kind, assigned_ids, raw_deadlines):
+    """Сохраняет дедлайны вида '<kind>_<id>' -> 'ДД.ММ.ГГГГ [ЧЧ:ММ]' для назначенных элементов."""
+    for pk in assigned_ids:
+        field = f"{kind}_{pk}"
+        raw = (raw_deadlines.get(field) or "").strip()
+        lookup = {"group": group, f"{kind}_id": pk}
+        if not raw:
+            AssignmentDeadline.objects.filter(**lookup).delete()
+            continue
+        for fmt in ("%d.%m.%Y %H:%M", "%d.%m.%Y"):
+            try:
+                parsed = datetime.strptime(raw, fmt)
+            except ValueError:
+                continue
+            deadline = timezone.make_aware(parsed, timezone.get_current_timezone())
+            if deadline <= timezone.now():
+                messages.warning(request, "Дедлайн должен быть в будущем — значение для одного из назначений не сохранено.")
+                break
+            AssignmentDeadline.objects.update_or_create(defaults={"deadline": deadline, "reminder_sent": False}, **lookup)
+            break
+        else:
+            messages.warning(request, f"Дедлайн «{raw}» не распознан — используйте формат ДД.ММ.ГГГГ ЧЧ:ММ.")
+
+
+def _notify_new_assignments(group, assigned_modules, assigned_tasks, actor):
+    """Письмо и уведомление на сайте ученикам группы о новых назначениях."""
+    targets = []
+    for module in assigned_modules:
+        targets.append(("модуль", module.title, module))
+    for task in assigned_tasks:
+        targets.append(("задача", task.title, task))
+    if not targets:
+        return
+    students = list(group.students.filter(is_active=True))
+    subject = f"Новые материалы в группе «{group.name}»"
+    for kind, title, obj in targets:
+        for student in students:
+            SiteNotification.objects.create(
+                recipient=student,
+                actor=actor,
+                group=group,
+                task=obj if isinstance(obj, Task) else None,
+                notification_type=SiteNotification.TYPE_ASSIGNMENT,
+                message=f"Преподаватель {actor.full_name or actor.username} назначил {kind} «{title}» в группе «{group.name}».",
+            )
+    listing = "\n".join(f"- {kind} «{title}»" for kind, title, _ in targets)
+    body = (
+        f"Здравствуйте!\n\nПреподаватель {actor.full_name or actor.username} назначил новые материалы "
+        f"группе «{group.name}»:\n{listing}\n\nОткройте сайт, чтобы приступить к работе."
+    )
+    for student in students:
+        send_user_email(student, subject, body)
+
+
+def _send_deadline_reminders():
+    """Напоминает ученикам о дедлайнах в пределах суток; вызывается при заходе на дашборд.
+
+    Отдельного планировщика в проекте нет, поэтому проверка выполняется лениво:
+    один проход по дедлайнам занимает доли секунды и не мешает отрисовке страницы.
+    """
+    now = timezone.now()
+    soon = AssignmentDeadline.objects.filter(deadline__gt=now, deadline__lte=now + DEADLINE_REMINDER_WINDOW, reminder_sent=False).select_related("group", "module", "task")
+    for item in soon:
+        if item.module_id:
+            tasks = list(_group_tasks(item.group).filter(module=item.module))
+            title = f"модуль «{item.module.title}»"
+        else:
+            tasks = [item.task]
+            title = f"задача «{item.task.title}»"
+        due = timezone.localtime(item.deadline).strftime("%d.%m.%Y %H:%M")
+        for student in item.group.students.filter(is_active=True):
+            remaining = [task for task in tasks if not UserProgress.objects.filter(user=student, task=task, completed=True).exists()]
+            if not remaining:
+                continue
+            send_user_email(
+                student,
+                f"Дедлайн в группе «{item.group.name}»",
+                f"Здравствуйте!\n\nНапоминаем: {title} в группе «{item.group.name}» нужно завершить до {due}.\n"
+                f"Осталось задач: {len(remaining)}.\n\nОткройте сайт, чтобы продолжить.",
+            )
+        item.reminder_sent = True
+        item.save(update_fields=["reminder_sent"])
+
+
+def _student_stats(user):
+    """Статистика ученика: стрик активных дней, задач за 12 недель, всего решено."""
+    solved_dates = set(
+        UserProgress.objects.filter(user=user, completed=True, completed_at__isnull=False)
+        .values_list("completed_at__date", flat=True)
+    )
+    today = timezone.localdate()
+    streak = 0
+    day = today if today in solved_dates else today - timedelta(days=1)
+    while day in solved_dates:
+        streak += 1
+        day -= timedelta(days=1)
+    week_counts = [0] * 12
+    for solved_date in solved_dates:
+        days_ago = (today - solved_date).days
+        if 0 <= days_ago < 84:
+            week_counts[11 - days_ago // 7] += 1
+    solved_total = UserProgress.objects.filter(user=user, completed=True).count()
+    return {"streak": streak, "week_counts": week_counts, "solved_total": solved_total, "max_week": max(week_counts) or 1}
+
+
 @login_required
 def dashboard(request):
+    # Ленивая рассылка напоминаний о дедлайнах (планировщика в проекте нет).
+    try:
+        _send_deadline_reminders()
+    except Exception:
+        pass
+
     if request.user.is_superuser:
         modules = Module.objects.all().annotate(total_tasks=Count("tasks", distinct=True)).order_by("order", "id")
         for module in modules:
@@ -613,6 +747,7 @@ def dashboard(request):
         "modules": Module.objects.filter(pk__in=all_module_ids),
         "group_sections": group_sections,
         "is_student_view": True,
+        "stats": _student_stats(request.user),
     })
 
 # Просмотр модуля
@@ -630,10 +765,17 @@ def view_module(request, module_id):
     completed_count = len(completed_task_ids)
     progress_percent = round(completed_count / total_tasks * 100) if total_tasks else 0
 
+    assignment_deadlines = {}
+    if not (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser):
+        group_ids = StudyGroup.objects.filter(students=request.user).values_list("pk", flat=True)
+        for item in AssignmentDeadline.objects.filter(group_id__in=group_ids).filter(Q(module=module) | Q(task__module=module)).select_related("group"):
+            assignment_deadlines[item.task_id or "module"] = item
+
     return render(request, "module_view.html", {
         "module": module,
         "tasks": tasks,
         "completed_task_ids": completed_task_ids,
+        "assignment_deadlines": assignment_deadlines,
         "progress": {
             "completed": completed_count,
             "total": total_tasks,
@@ -659,6 +801,17 @@ def task_editor(request, task_id):
     else:
         solved = True
 
+    teacher_comment = None
+    nearest_deadline = None
+    if not (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser):
+        teacher_comment = TaskComment.objects.filter(task=task, student=request.user).first()
+        group_ids = StudyGroup.objects.filter(students=request.user).values_list("pk", flat=True)
+        nearest_deadline = (
+            AssignmentDeadline.objects.filter(Q(task=task, group_id__in=group_ids) | Q(module=task.module, group_id__in=group_ids))
+            .order_by("deadline")
+            .first()
+        )
+
     return render(
         request,
         "task_editor.html",
@@ -670,6 +823,8 @@ def task_editor(request, task_id):
             "quiz_questions": quiz_questions,
             "quiz_submission": quiz_submission,
             "quiz_unlocked": solved,
+            "teacher_comment": teacher_comment,
+            "deadline": nearest_deadline,
             # Правильные ответы видимы только тем, кто сам составляет бланк (преподаватель),
             # чтобы ученик не мог подсмотреть их в исходном HTML страницы.
             "quiz_answer_key": {
@@ -1720,8 +1875,13 @@ def study_group_detail(request, group_id):
             if selected.count() != len(ids):
                 messages.error(request, "Можно назначать группе только свои модули.")
             else:
+                previous_ids = set(group.modules.values_list("pk", flat=True))
                 group.modules.set(selected)
+                _save_assignment_deadlines(request, group, "module", ids, request.POST.dict())
                 messages.success(request, "Список модулей группы обновлён.")
+                new_modules = [module for module in selected if module.pk not in previous_ids]
+                if new_modules:
+                    _notify_new_assignments(group, new_modules, [], request.user)
             return redirect("study_group_detail", group_id=group.pk)
         if assignment_type == "tasks":
             raw_ids = request.POST.getlist("task_ids")
@@ -1734,14 +1894,20 @@ def study_group_detail(request, group_id):
             if selected.count() != len(ids):
                 messages.error(request, "Можно назначать группе только свои задачи.")
             else:
+                previous_ids = set(group.tasks.values_list("pk", flat=True))
                 group.tasks.set(selected)
+                _save_assignment_deadlines(request, group, "task", ids, request.POST.dict())
                 messages.success(request, "Список задач группы обновлён.")
+                new_tasks = [task for task in selected if task.pk not in previous_ids]
+                if new_tasks:
+                    _notify_new_assignments(group, [], new_tasks, request.user)
             return redirect("study_group_detail", group_id=group.pk)
 
     query = request.GET.get("q", "").strip()
     search_results = _search_students_for_group(group, query) if query else []
     assigned_module_ids = set(group.modules.values_list("pk", flat=True))
     assigned_task_ids = set(group.tasks.values_list("pk", flat=True))
+    module_deadlines, task_deadlines = _group_deadline_maps(group)
 
     return render(request, "study_group_detail.html", {
         "study_group": group,
@@ -1753,6 +1919,8 @@ def study_group_detail(request, group_id):
         "available_tasks": owned_tasks,
         "assigned_module_ids": assigned_module_ids,
         "assigned_task_ids": assigned_task_ids,
+        "module_deadlines": module_deadlines,
+        "task_deadlines": task_deadlines,
     })
 
 @login_required
@@ -1820,6 +1988,12 @@ def add_student_to_group(request, group_id):
             notification_type=SiteNotification.TYPE_GROUP_INVITATION,
             message=f"Преподаватель {request.user.full_name or request.user.username} приглашает вас в группу «{group.name}».",
         )
+        send_user_email(
+            student,
+            f"Приглашение в группу «{group.name}»",
+            f"Здравствуйте!\n\nПреподаватель {request.user.full_name or request.user.username} приглашает вас в группу «{group.name}».\n"
+            f"Зайдите на сайт и откройте уведомления, чтобы принять или отклонить приглашение.",
+        )
         message = f"Приглашение отправлено ученику {student.full_name or student.username}. Доступ появится только после принятия."
     else:
         message = "Приглашение этому ученику уже ожидает ответа."
@@ -1863,3 +2037,211 @@ def delete_study_group(request, group_id):
     group.delete()
     messages.success(request, f"Группа «{name}» удалена.")
     return redirect("study_groups")
+
+
+# Сброс сохранённого кода: ученик очищает редактор и начинает задачу заново.
+@login_required
+@require_POST
+def reset_code(request):
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Некорректный JSON"}, status=400)
+    task_id = data.get("task_id")
+    if task_id is None:
+        return JsonResponse({"error": "Не указана задача"}, status=400)
+    task = get_object_or_404(visible_tasks_for_user(request.user), pk=task_id)
+    UserProgress.objects.filter(user=request.user, task=task).update(code_solution="")
+    return JsonResponse({"success": True})
+
+
+# Дублирование материалов: копия создаётся у того же преподавателя, назначения и прогресс не копируются.
+@login_required
+@require_POST
+def duplicate_task(request, task_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    task = owned_task_or_404(request, task_id)
+    with transaction.atomic():
+        cases = list(task.cases.all())
+        questions = list(task.quiz_questions.all())
+        task.pk = None
+        task.title = f"{task.title} (копия)"
+        task.order = task.module.tasks.count()
+        task.save()
+        TestCase.objects.bulk_create([
+            TestCase(task=task, input_data=case.input_data, expected_value=case.expected_value,
+                     visibility=case.visibility, points=case.points, order=case.order)
+            for case in cases
+        ])
+        QuizQuestion.objects.bulk_create([
+            QuizQuestion(task=task, text=q.text, options=q.options, correct_option=q.correct_option,
+                         points=q.points, order=q.order)
+            for q in questions
+        ])
+    messages.success(request, f'Задача «{task.title}» создана как копия.')
+    return redirect("view_module", module_id=task.module_id)
+
+
+@login_required
+@require_POST
+def duplicate_module(request, module_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    module = owned_module_or_404(request, module_id)
+    with transaction.atomic():
+        tasks = list(module.tasks.prefetch_related("cases", "quiz_questions"))
+        module.pk = None
+        module.title = f"{module.title} (копия)"
+        module.order = (Module.objects.order_by("-order").values_list("order", flat=True).first() or 0) + 1
+        module.save()
+        for task in tasks:
+            cases = list(task.cases.all())
+            questions = list(task.quiz_questions.all())
+            task.pk = None
+            task.module = module
+            task.save()
+            TestCase.objects.bulk_create([
+                TestCase(task=task, input_data=case.input_data, expected_value=case.expected_value,
+                         visibility=case.visibility, points=case.points, order=case.order)
+                for case in cases
+            ])
+            QuizQuestion.objects.bulk_create([
+                QuizQuestion(task=task, text=q.text, options=q.options, correct_option=q.correct_option,
+                             points=q.points, order=q.order)
+                for q in questions
+            ])
+    messages.success(request, f'Модуль «{module.title}» скопирован вместе с задачами.')
+    return redirect("view_module", module_id=module.id)
+
+
+# Порядок задач в модуле: принимает JSON-список идентификаторов в новом порядке.
+@login_required
+@require_POST
+def reorder_tasks(request, module_id):
+    denied = teacher_required(request)
+    if denied:
+        return JsonResponse({"error": "Недостаточно прав."}, status=403)
+    module = owned_module_or_404(request, module_id)
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "Некорректный JSON"}, status=400)
+    ordered_ids = data.get("task_ids")
+    if not isinstance(ordered_ids, list):
+        return JsonResponse({"error": "Ожидается список task_ids."}, status=400)
+    owned_ids = set(module.tasks.values_list("pk", flat=True))
+    if set(ordered_ids) != owned_ids or len(ordered_ids) != len(owned_ids):
+        return JsonResponse({"error": "Список задач не совпадает с задачами модуля."}, status=400)
+    with transaction.atomic():
+        for index, task_id in enumerate(ordered_ids):
+            Task.objects.filter(pk=task_id, module=module).update(order=index)
+    return JsonResponse({"success": True})
+
+
+# Дашборд успеваемости: таблица «ученик × задача» с попытками и комментариями.
+@login_required
+def group_progress(request, group_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    group = get_object_or_404(
+        StudyGroup.objects.prefetch_related("students"),
+        pk=group_id,
+        teacher=request.user,
+    )
+    tasks = list(_group_tasks(group))
+    students = list(group.students.order_by("full_name", "username"))
+    task_ids = [task.pk for task in tasks]
+
+    progress_rows = UserProgress.objects.filter(task_id__in=task_ids, user__in=students, completed=True)
+    completed_map = {(row.user_id, row.task_id) for row in progress_rows}
+    attempts_map = {
+        (row["user_id"], row["task"]): row["attempts"]
+        for row in Submission.objects.filter(task_id__in=task_ids, user__in=students)
+        .values("user_id", "task")
+        .annotate(attempts=Count("id"))
+    }
+    comments = {
+        (comment.task_id, comment.student_id): comment
+        for comment in TaskComment.objects.filter(task_id__in=task_ids, student__in=students).select_related("author")
+    }
+
+    matrix = []
+    stuck_students = []
+    for student in students:
+        cells = []
+        completed_count = 0
+        attempts_total = 0
+        for task in tasks:
+            done = (student.pk, task.pk) in completed_map
+            attempts = attempts_map.get((student.pk, task.pk), 0)
+            cells.append({
+                "task": task,
+                "done": done,
+                "attempts": attempts,
+                "comment": comments.get((task.pk, student.pk)),
+            })
+            completed_count += 1 if done else 0
+            attempts_total += attempts
+        if tasks and completed_count == 0 and attempts_total > 0:
+            stuck_students.append(student)
+        matrix.append({"student": student, "cells": cells, "completed": completed_count, "attempts": attempts_total})
+
+    task_stats = []
+    for task in tasks:
+        attempted = [attempts_map.get((student.pk, task.pk), 0) for student in students]
+        with_attempts = [value for value in attempted if value > 0]
+        task_stats.append({
+            "task": task,
+            "avg_attempts": (sum(with_attempts) / len(with_attempts)) if with_attempts else 0,
+            "solved": sum(1 for student in students if (student.pk, task.pk) in completed_map),
+        })
+
+    return render(request, "group_progress.html", {
+        "group": group,
+        "tasks": tasks,
+        "matrix": matrix,
+        "task_stats": task_stats,
+        "stuck_students": stuck_students,
+    })
+
+
+# Комментарий преподавателя к задаче ученика; при сохранении ученику уходит письмо.
+@login_required
+@require_POST
+def save_task_comment(request, group_id, task_id, student_id):
+    denied = teacher_required(request)
+    if denied:
+        return denied
+    group = get_object_or_404(StudyGroup, pk=group_id, teacher=request.user)
+    task = get_object_or_404(_group_tasks(group), pk=task_id)
+    student = get_object_or_404(group.students, pk=student_id, is_teacher=False)
+    text = request.POST.get("text", "").strip()
+    if not text or len(text) > 2000:
+        messages.error(request, "Комментарий обязателен и должен быть короче 2000 символов.")
+        return redirect("group_progress", group_id=group.pk)
+    comment, created = TaskComment.objects.update_or_create(
+        task=task, student=student,
+        defaults={"text": text, "author": request.user},
+    )
+    SiteNotification.objects.create(
+        recipient=student,
+        actor=request.user,
+        group=group,
+        task=task,
+        notification_type=SiteNotification.TYPE_COMMENT,
+        message=f"Преподаватель {request.user.full_name or request.user.username} прокомментировал задачу «{task.title}».",
+    )
+    send_user_email(
+        student,
+        f"Комментарий к задаче «{task.title}»",
+        f"Здравствуйте!\n\nПреподаватель {request.user.full_name or request.user.username} оставил комментарий к задаче «{task.title}»:\n\n{text}\n\nОткройте задачу на сайте, чтобы увидеть его в контексте.",
+    )
+    if created:
+        messages.success(request, "Комментарий сохранён, ученику отправлено уведомление.")
+    else:
+        messages.success(request, "Комментарий обновлён, ученику отправлено уведомление.")
+    return redirect("group_progress", group_id=group.pk)

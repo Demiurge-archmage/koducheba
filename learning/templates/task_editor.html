@@ -21,6 +21,10 @@
     .quiz-option.wrong { border-color: var(--danger-border); background: var(--danger-card); color: var(--danger); }
     .quiz-result { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--surface-alt); border: 1px solid var(--border); font-weight: 650; }
     .quiz-locked { text-align: center; color: var(--muted); padding: 6px 0 2px; }
+    /* На широких экранах условие и редактор кода располагаются в две колонки. */
+    @media (min-width: 1500px) {
+        #editor-stack { grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr); align-items: start; }
+    }
 </style>
 {% endblock %}
 
@@ -31,7 +35,20 @@
     <h1 style="font-size: clamp(2rem, 4vw, 2.65rem);">{{ task.title }}</h1>
 </div>
 
-<div class="stack">
+<div class="stack" id="editor-stack">
+    {% if teacher_comment or deadline %}
+    <section class="stack" style="gap: 12px; grid-column: 1 / -1;">
+        {% if deadline %}
+        <p class="notice" style="margin: 0;">⏳ Дедлайн: <strong>{{ deadline.deadline|date:"d.m.Y H:i" }}</strong> (группа «{{ deadline.group.name }}»). Осталось примерно {{ deadline.deadline|timeuntil }}.</p>
+        {% endif %}
+        {% if teacher_comment %}
+        <div class="card" style="border-left: 4px solid var(--primary); padding: 18px 20px;">
+            <div class="eyebrow">Комментарий преподавателя · {{ teacher_comment.updated_at|date:"d.m.Y H:i" }}</div>
+            <div class="prose" style="margin-top: 8px;">{{ teacher_comment.text|linebreaks }}</div>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
     <section class="card">
         <h2>Условие</h2>
         <div class="prose">{{ task.description|linebreaks }}</div>
@@ -58,6 +75,7 @@
             <div class="actions">
                 <button id="check-button" class="button" type="button">▶ Проверить решение</button>
                 <button id="save-button" class="button secondary" type="button">Сохранить код</button>
+                <button id="reset-button" class="button secondary" type="button" {% if not saved_code %}disabled{% endif %}>Начать заново</button>
             </div>
         </form>
         {% if task.execution_mode == 'program' %}
@@ -197,15 +215,32 @@ fn main() {
     const csrfToken = form.querySelector("[name=csrfmiddlewaretoken]").value;
     const checkButton = document.getElementById("check-button");
     const saveButton = document.getElementById("save-button");
+    const resetButton = document.getElementById("reset-button");
     const editorStatus = document.getElementById("editor-status");
     const resultsSection = document.getElementById("results-section");
     const resultsTitle = document.getElementById("results-title");
     const resultsSummary = document.getElementById("results-summary");
     const resultsList = document.getElementById("results-list");
 
+    // Отслеживание несохранённых изменений: при уходе со страницы браузер
+    // покажет подтверждение, пока код изменён и не сохранён.
+    let dirty = false;
+    codeInput.addEventListener("input", () => { dirty = true; });
+    window.addEventListener("beforeunload", (event) => {
+        if (!dirty) return;
+        event.preventDefault();
+        event.returnValue = "";
+    });
+
     const setStatus = (text, state = "pending") => {
         editorStatus.textContent = text;
         editorStatus.className = "status " + state;
+    };
+
+    const setBusy = (busy) => {
+        checkButton.disabled = busy;
+        saveButton.disabled = busy;
+        if (resetButton) resetButton.disabled = busy || !codeInput.value;
     };
 
     const sendJson = async (url, payload) => {
@@ -240,6 +275,7 @@ fn main() {
                 task_id: taskId,
                 code: codeInput.value
             });
+            dirty = false;
             setStatus("Код сохранён", "done");
         } catch (error) {
             setStatus("Не удалось сохранить", "pending");
@@ -248,6 +284,24 @@ fn main() {
             saveButton.disabled = false;
         }
     });
+
+    // «Начать заново» очищает редактор и удаляет сохранённый код на сервере.
+    // Отметка о выполнении задачи при этом сохраняется.
+    if (resetButton) {
+        resetButton.addEventListener("click", async () => {
+            if (!window.confirm("Очистить редактор и удалить сохранённый код? Отметка о выполнении сохранится.")) return;
+            resetButton.disabled = true;
+            try {
+                await sendJson("{% url 'reset_code' %}", { task_id: taskId });
+                codeInput.value = "";
+                dirty = false;
+                setStatus("Редактор очищен. Можно начинать заново.", "pending");
+            } catch (error) {
+                window.alert(error.message);
+                resetButton.disabled = false;
+            }
+        });
+    }
 
     const languageInput = document.getElementById("language");
 
@@ -291,6 +345,8 @@ fn main() {
     const pollSubmission = async submissionId => {
         const url = "{% url 'submission_status' 0 %}".replace("/0", "/" + submissionId);
         const deadline = Date.now() + 240000;
+        const startedAt = Date.now();
+        let lastShownSecond = -1;
         while (Date.now() < deadline) {
             await new Promise(resolve => window.setTimeout(resolve, 1000));
             const response = await fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } });
@@ -298,14 +354,18 @@ fn main() {
             if (!response.ok) throw new Error(data.error || "Не удалось получить результат проверки.");
             if (data.status === "completed") return data;
             if (data.status === "failed") throw new Error(data.error || "Исполнитель не смог проверить решение.");
-            setStatus(data.status === "running" ? "Выполняется…" : "В очереди…");
+            const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+            if (elapsed !== lastShownSecond) {
+                lastShownSecond = elapsed;
+                const waiting = data.status === "running" ? "Выполняется…" : "В очереди…";
+                editorStatus.innerHTML = '<span class="spin" aria-hidden="true">⏳</span> ' + waiting + " (" + elapsed + " с)";
+            }
         }
         throw new Error("Проверка занимает слишком много времени. Обновите страницу немного позже.");
     };
 
     checkButton.addEventListener("click", async () => {
-        checkButton.disabled = true;
-        saveButton.disabled = true;
+        setBusy(true);
         setStatus("Отправка в очередь…");
         resultsSection.hidden = false;
         resultsTitle.textContent = "Результат проверки";
@@ -318,14 +378,15 @@ fn main() {
                 language: languageInput.value
             });
             const data = await pollSubmission(queued.submission_id);
+            // Проверка сохраняет код на сервере — несохранённых изменений больше нет.
+            dirty = false;
             renderResults(data);
         } catch (error) {
             setStatus("Ошибка проверки", "pending");
             resultsTitle.textContent = "Не удалось проверить решение";
             resultsSummary.textContent = error.message;
         } finally {
-            checkButton.disabled = false;
-            saveButton.disabled = false;
+            setBusy(false);
         }
     });
 

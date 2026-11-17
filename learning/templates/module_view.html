@@ -1,6 +1,18 @@
 {% extends "base.html" %}
+{% load notification_tags %}
 
 {% block title %}{{ module.title }} — КодУчёба{% endblock %}
+
+{% block head %}
+<style>
+    /* Drag-and-drop сортировка задач (только для преподавателя-владельца). */
+    #task-list article.task-row { border-radius: 12px; padding: 12px; }
+    #task-list article.task-row[draggable="true"] { cursor: grab; }
+    #task-list article.task-row.dragging { opacity: .45; }
+    #task-list article.task-row.drag-over { box-shadow: inset 0 3px 0 0 var(--primary); }
+    .deadline-badge { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: var(--warning-bg); color: var(--warning-text); font-size: .8rem; font-weight: 700; }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="section-heading">
@@ -18,6 +30,10 @@
         <div class="actions" style="margin-top: 0;">
             <a class="button" href="{% url 'add_task' module.id %}">+ Добавить задачу</a>
             <a class="button secondary" href="{% url 'edit_module' module.id %}">Редактировать модуль</a>
+            <form method="post" action="{% url 'duplicate_module' module.id %}" onsubmit="return confirm('Создать копию модуля вместе со всеми задачами?');">
+                {% csrf_token %}
+                <button class="button secondary" type="submit">Дублировать модуль</button>
+            </form>
             <form method="post" action="{% url 'delete_module' module.id %}" onsubmit="return confirm('Удалить модуль вместе со всеми задачами и прогрессом учеников? Это действие нельзя отменить.');">
                 {% csrf_token %}
                 <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить модуль</button>
@@ -25,6 +41,10 @@
         </div>
     {% endif %}
 </div>
+
+{% if assignment_deadlines.module %}
+<p class="notice">⏳ Дедлайн по модулю: <strong>{{ assignment_deadlines.module.deadline|date:"d.m.Y H:i" }}</strong> (группа «{{ assignment_deadlines.module.group.name }}»). Осталось примерно {{ assignment_deadlines.module.deadline|timeuntil }}.</p>
+{% endif %}
 
 <section class="card" style="margin-bottom: 20px;">
     <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
@@ -85,17 +105,18 @@
 </section>
 {% endif %}
 
-<section class="card">
+<section class="card" id="task-list" data-reorder-url="{% url 'reorder_tasks' module.id %}">
     <div class="section-heading">
         <div>
             <h2>Задачи модуля</h2>
             <p class="muted">Выберите задачу, чтобы прочитать условие и открыть редактор кода.</p>
+            {% if user.is_superuser or module.created_by_id == user.id %}<p class="muted" style="font-size: .85rem; margin: 6px 0 0;">💡 Перетаскивайте задачи мышью, чтобы изменить порядок — он сохранится автоматически.</p>{% endif %}
         </div>
         <span class="status pending">{{ tasks|length }} задач</span>
     </div>
 
     {% for task in tasks %}
-        <article class="task-row">
+        <article class="task-row" data-task-id="{{ task.id }}">
             <div>
                 <h3><a href="{% url 'task_editor' task.id %}">{{ forloop.counter }}. {{ task.title }}</a></h3>
                 <p class="muted" style="margin-bottom: 8px;">{{ task.description|truncatechars:120 }}</p>
@@ -104,12 +125,21 @@
                 {% else %}
                     <span class="status pending">Не выполнено</span>
                 {% endif %}
+                {% with task_deadline=assignment_deadlines|get_item:task.id %}
+                {% if task_deadline %}
+                    <span class="deadline-badge">⏳ до {{ task_deadline.deadline|date:"d.m.Y H:i" }} · {{ task_deadline.deadline|timeuntil }}</span>
+                {% endif %}
+                {% endwith %}
             </div>
             <div class="actions" style="margin-top: 0;">
                 <a class="button secondary" href="{% url 'task_editor' task.id %}">Открыть задачу →</a>
                 {% if user.is_superuser or module.created_by_id == user.id %}
                     <a class="button secondary" href="{% url 'edit_task' task.id %}">Редактировать</a>
                     <a class="button secondary" href="{% url 'download_task_json' task.id %}" title="Скачать задачу целиком в JSON">JSON ↓</a>
+                    <form method="post" action="{% url 'duplicate_task' task.id %}" onsubmit="return confirm('Создать копию задачи в этом модуле?');">
+                        {% csrf_token %}
+                        <button class="button secondary" type="submit">Дублировать</button>
+                    </form>
                     <form method="post" action="{% url 'delete_task' task.id %}" onsubmit="return confirm('Удалить задачу и прогресс учеников по ней?');">
                         {% csrf_token %}
                         <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить</button>
@@ -127,4 +157,69 @@
         </div>
     {% endfor %}
 </section>
+
+{% if user.is_superuser or module.created_by_id == user.id %}
+<script>
+    // Drag-and-drop сортировка задач: новый порядок уходит на сервер после отпускания строки.
+    (() => {
+        const list = document.getElementById('task-list');
+        if (!list) return;
+        const csrfInput = list.querySelector('[name="csrfmiddlewaretoken"]');
+        const csrf = csrfInput ? csrfInput.value : '';
+        const rows = () => Array.from(list.querySelectorAll('article.task-row'));
+        if (rows().length < 2) return;
+
+        let dragging = null;
+        rows().forEach((row) => {
+            row.draggable = true;
+            // Не начинаем перетаскивание с кнопок и ссылок, чтобы не мешать им работать.
+            row.addEventListener('dragstart', (event) => {
+                if (event.target.closest('a, button, form')) {
+                    event.preventDefault();
+                    return;
+                }
+                dragging = row;
+                row.classList.add('dragging');
+                event.dataTransfer.effectAllowed = 'move';
+            });
+            row.addEventListener('dragend', () => {
+                if (!dragging) return;
+                dragging = null;
+                rows().forEach((item) => item.classList.remove('dragging', 'drag-over'));
+                saveOrder();
+            });
+            row.addEventListener('dragover', (event) => {
+                if (!dragging || dragging === row) return;
+                event.preventDefault();
+                rows().forEach((item) => item.classList.remove('drag-over'));
+                row.classList.add('drag-over');
+            });
+            row.addEventListener('drop', (event) => {
+                event.preventDefault();
+                if (!dragging || dragging === row) return;
+                list.insertBefore(dragging, row);
+            });
+        });
+
+        async function saveOrder() {
+            const orderedIds = rows().map((item) => Number(item.dataset.taskId));
+            try {
+                const response = await fetch(list.dataset.reorderUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrf,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({ task_ids: orderedIds })
+                });
+                if (!response.ok) throw new Error('order rejected');
+            } catch (error) {
+                window.alert('Не удалось сохранить порядок задач. Обновите страницу и попробуйте снова.');
+            }
+        }
+    })();
+</script>
+{% endif %}
 {% endblock %}

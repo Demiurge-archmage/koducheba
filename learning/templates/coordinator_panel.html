@@ -19,11 +19,11 @@
   <form method="get" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
     <div style="flex:1;min-width:220px;">
       <label for="user-search" style="display:block;font-weight:700;margin-bottom:6px;">Поиск по логину или имени</label>
-      <input id="user-search" type="search" name="q" value="{{ query }}" placeholder="Например, ivan или Иван Петров" style="width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);">
+      <input id="user-search" type="search" name="q" value="{{ query }}" placeholder="Например, ivan или Иван Петров">
     </div>
     <div>
       <label for="role-filter" style="display:block;font-weight:700;margin-bottom:6px;">Роль</label>
-      <select id="role-filter" name="role" style="padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);">
+      <select id="role-filter" name="role">
         <option value="" {% if not role %}selected{% endif %}>Все роли</option>
         <option value="student" {% if role == 'student' %}selected{% endif %}>Ученики</option>
         <option value="teacher" {% if role == 'teacher' %}selected{% endif %}>Преподаватели</option>
@@ -51,8 +51,8 @@
     {% else %}
       <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;">
         {% csrf_token %}<input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="update_name">
-        <div><label for="full-name-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Имя пользователя</label><input id="full-name-{{ managed_user.id }}" name="full_name" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.full_name }}{% else %}{{ managed_user.full_name }}{% endif %}" maxlength="100" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
-        <div><label for="username-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Логин</label><input id="username-{{ managed_user.id }}" name="username" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.username }}{% else %}{{ managed_user.username }}{% endif %}" maxlength="150" required style="width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;"></div>
+        <div><label for="full-name-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Имя пользователя</label><input type="text" id="full-name-{{ managed_user.id }}" name="full_name" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.full_name }}{% else %}{{ managed_user.full_name }}{% endif %}" maxlength="100" required></div>
+        <div><label for="username-{{ managed_user.id }}" style="display:block;font-weight:700;margin-bottom:6px;">Логин</label><input type="text" id="username-{{ managed_user.id }}" name="username" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.username }}{% else %}{{ managed_user.username }}{% endif %}" maxlength="150" required></div>
         <div class="coord-actions"><button class="button coord-btn" type="submit">Сохранить данные</button></div>
       </form>
       <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
