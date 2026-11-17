@@ -1,15 +1,8 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Управление пользователями — КодУчёба{% endblock %}
 {% block content %}
-<style>
-  /* Кнопки действий выравниваются по правому краю в одну колонку одинаковой ширины. */
-  .coord-actions { display: flex; justify-content: flex-end; }
-  .coord-btn { min-width: 250px; justify-content: center; }
-  @media (max-width: 700px) {
-    .coord-btn { min-width: 0; width: 100%; }
-    .coord-actions { justify-content: stretch; }
-  }
-</style>
+<link rel="stylesheet" href="{% static 'learning/css/coordinator_panel.css' %}">
 <section style="margin-bottom:24px;">
   <div class="eyebrow">Панель координатора</div>
   <h1 style="font-size:clamp(2rem,4vw,2.8rem);">Управление пользователями</h1>

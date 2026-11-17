@@ -1,22 +1,8 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Редактировать задачу — КодУчёба{% endblock %}
 {% block head %}
-<style>
-    .help-panel { margin: 0 0 22px; }
-    .help-panel details { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin: 10px 0; overflow: hidden; }
-    .help-panel summary { cursor: pointer; padding: 14px 16px; font-weight: 750; color: var(--text); background: var(--surface-alt); }
-    .help-panel details[open] summary { border-bottom: 1px solid var(--border); }
-    .help-content { padding: 15px 17px; }
-    .help-content p:last-child, .help-content ul:last-child { margin-bottom: 0; }
-    .help-content li { margin: 5px 0; }
-    .help-content pre, .sample-json { padding: 12px; background: var(--code-bg); color: var(--code-text); border-radius: 9px; overflow-x: auto; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
-    .field-help { margin: 6px 0 0; font-size: .91rem; color: var(--muted); }
-    .inline-label { display: inline-flex; align-items: center; gap: 8px; margin: 0 18px 0 0; font-weight: 500; }
-    .inline-label input { width: auto; }
-    .quick-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
-    .field-error { color: var(--danger); font-weight: 650; }
-    .required-note { font-size: .9rem; color: var(--muted); }
-</style>
+<link rel="stylesheet" href="{% static 'learning/css/task_form.css' %}">
 {% endblock %}
 {% block content %}
 <div class="narrow">
@@ -166,41 +152,5 @@
         <div class="actions"><button class="button" type="submit">Сохранить изменения</button><a class="button secondary" href="{% url 'view_module' task.module_id %}">Отмена</a></div>
     </form></section>
 </div>
-<script>
-(() => {
-    const mode = document.getElementById('execution_mode');
-    const settings = document.getElementById('function-settings');
-    const expectedField = document.getElementById('expected_output').closest('.field');
-    const tests = document.getElementById('test_cases_json');
-    const programExample = '[\n  {\n    "input": "2 3",\n    "expected": "5",\n    "visibility": "public",\n    "points": 1\n  },\n  {\n    "input": "10 -4",\n    "expected": "6",\n    "visibility": "hidden",\n    "points": 2\n  }\n]';
-    const functionExample = '[\n  {\n    "args": [2, 3],\n    "expected": 5,\n    "visibility": "public",\n    "points": 1\n  },\n  {\n    "args": [-1, 1],\n    "expected": 0,\n    "visibility": "hidden",\n    "points": 2\n  }\n]';
-    function update() {
-        const isFunction = mode.value === 'function';
-        settings.hidden = !isFunction;
-        expectedField.hidden = isFunction;
-        tests.placeholder = isFunction
-            ? '[{"args":[2,3],"expected":5,"visibility":"public","points":1}]'
-            : '[{"input":"2 3","expected":"5","visibility":"public","points":1}]';
-    }
-    document.getElementById('fill-program-example').addEventListener('click', () => {
-        mode.value = 'program'; tests.value = programExample; update(); tests.focus();
-    });
-    document.getElementById('fill-function-example').addEventListener('click', () => {
-        mode.value = 'function';
-        document.getElementById('function_name').value = 'add_numbers';
-        document.getElementById('function_parameters').value = '["a", "b"]';
-        document.getElementById('return_type').value = 'number';
-        tests.value = functionExample; update(); tests.focus();
-    });
-    const quizField = document.getElementById('quiz_json');
-    const quizExample = '[\n  {\n    "text": "Как выглядят условные операторы в Python?",\n    "options": ["if, else, then", "if, else", "elif, elthen"],\n    "correct_option": 1,\n    "points": 1\n  }\n]';
-    const fillQuizExample = () => {
-        quizField.value = quizExample; quizField.focus();
-    };
-    document.getElementById('fill-quiz-example').addEventListener('click', fillQuizExample);
-    document.getElementById('fill-quiz-help-example').addEventListener('click', fillQuizExample);
-    mode.addEventListener('change', update);
-    update();
-})();
-</script>
+<script src="{% static 'learning/js/task_form.js' %}"></script>
 {% endblock %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Настройки аккаунта{% endblock %}
 {% block content %}
 <section class="card narrow"><p class="eyebrow">Личный кабинет</p><h1>Настройки аккаунта</h1>
@@ -48,26 +49,5 @@
 <div class="field" style="max-width: 340px;"><label for="delete-password">Пароль для подтверждения</label><input type="password" id="delete-password" name="password" autocomplete="current-password" required></div>
 <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить аккаунт</button></form>
 </section>
-<script>
-(() => {
-    // Переключение видимости пароля по кнопке «Показать»/«Скрыть».
-    document.querySelectorAll('[data-toggle-password]').forEach((button) => {
-        button.addEventListener('click', () => {
-            const input = document.getElementById(button.dataset.togglePassword);
-            if (!input) return;
-            const show = input.type === 'password';
-            input.type = show ? 'text' : 'password';
-            button.textContent = show ? 'Скрыть' : 'Показать';
-        });
-    });
-    // Счётчик символов отображаемого имени.
-    const nameInput = document.getElementById('full_name');
-    const counter = document.getElementById('full-name-counter');
-    if (nameInput && counter) {
-        const update = () => { counter.textContent = `${nameInput.value.length}/100`; };
-        nameInput.addEventListener('input', update);
-        update();
-    }
-})();
-</script>
+<script src="{% static 'learning/js/profile_settings.js' %}"></script>
 {% endblock %}

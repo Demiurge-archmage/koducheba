@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Учебные модули — КодУчёба{% endblock %}
 
@@ -99,6 +100,7 @@
 </div>
 
 {% if is_student_view %}
+<link rel="stylesheet" href="{% static 'learning/css/dashboard.css' %}">
 <section class="card" style="margin-bottom: 28px;">
     <div class="section-heading" style="margin-bottom: 14px;">
         <div>
@@ -107,20 +109,20 @@
         </div>
         <p class="muted" style="margin: 0;">Решено задач всего: <strong>{{ stats.solved_total }}</strong></p>
     </div>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; align-items: end;">
+    <div class="stats-grid">
         <div>
-            <p style="margin: 0 0 4px;">Серия дней с решёнными задачами</p>
-            <p style="margin: 0; font-size: 2.2rem; font-weight: 800; color: var(--primary);">{{ stats.streak }} <span style="font-size: 1rem; font-weight: 650; color: var(--muted);">дн.</span></p>
-            <p class="muted" style="font-size: .85rem; margin: 4px 0 0;">Решите хотя бы одну задачу сегодня, чтобы продолжить серию.</p>
+            <p class="stats-label">Серия дней с решёнными задачами</p>
+            <p class="stats-streak">{{ stats.streak }} <span class="stats-streak-unit">дн.</span></p>
+            <p class="muted stats-hint">Решите хотя бы одну задачу сегодня, чтобы продолжить серию.</p>
         </div>
         <div>
-            <p style="margin: 0 0 8px;">Решённые задачи по неделям (последние 12 недель)</p>
-            <div style="display: flex; align-items: flex-end; gap: 4px; height: 72px;" role="img" aria-label="График решённых задач по неделям">
+            <p class="stats-label">Решённые задачи по неделям (последние 12 недель)</p>
+            <div class="stats-chart" role="img" aria-label="График решённых задач по неделям">
                 {% for count in stats.week_counts %}
-                <div title="Неделя {{ forloop.counter }}: {{ count }} задач" style="flex: 1; height: {% widthratio count stats.max_week 68 %}px; min-height: {% if count %}4{% else %}2{% endif %}px; border-radius: 3px 3px 0 0; background: {% if count %}var(--primary){% else %}var(--track-bg){% endif %};"></div>
+                <div class="stats-bar{% if not count %} empty{% endif %}" title="Неделя {{ forloop.counter }}: {{ count }} задач" style="height: {% widthratio count stats.max_week 68 %}px; min-height: {% if count %}4{% else %}2{% endif %}px;"></div>
                 {% endfor %}
             </div>
-            <div style="display: flex; justify-content: space-between; gap: 4px; font-size: .75rem; color: var(--muted); margin-top: 4px;"><span>12 нед. назад</span><span>сейчас</span></div>
+            <div class="stats-axis"><span>12 нед. назад</span><span>сейчас</span></div>
         </div>
     </div>
 </section>

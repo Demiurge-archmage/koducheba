@@ -1,0 +1,6 @@
+/* Drag-and-drop сортировка задач (только для преподавателя-владельца). */
+#task-list article.task-row { border-radius: 12px; padding: 12px; }
+#task-list article.task-row[draggable="true"] { cursor: grab; }
+#task-list article.task-row.dragging { opacity: .45; }
+#task-list article.task-row.drag-over { box-shadow: inset 0 3px 0 0 var(--primary); }
+.deadline-badge { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: var(--warning-bg); color: var(--warning-text); font-size: .8rem; font-weight: 700; }

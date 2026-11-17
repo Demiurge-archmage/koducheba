@@ -1,0 +1,7 @@
+/* Кнопки действий выравниваются по правому краю в одну колонку одинаковой ширины. */
+.coord-actions { display: flex; justify-content: flex-end; }
+.coord-btn { min-width: 250px; justify-content: center; }
+@media (max-width: 700px) {
+  .coord-btn { min-width: 0; width: 100%; }
+  .coord-actions { justify-content: stretch; }
+}

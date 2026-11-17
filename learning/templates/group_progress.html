@@ -1,19 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 {% load notification_tags %}
 
 {% block title %}Успеваемость — {{ group.name }} — КодУчёба{% endblock %}
 
 {% block head %}
-<style>
-    .progress-table-wrapper { overflow-x: auto; }
-    .progress-table { border-collapse: collapse; width: 100%; min-width: 640px; }
-    .progress-table th, .progress-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: center; font-size: .9rem; }
-    .progress-table th { background: var(--surface-alt); font-weight: 750; }
-    .progress-table td.student-cell, .progress-table th.student-cell { text-align: left; white-space: nowrap; }
-    .cell-attempts { display: block; font-size: .75rem; color: var(--muted); }
-    .comment-form textarea { width: 100%; min-height: 64px; margin-bottom: 8px; }
-    .comment-view { text-align: left; font-size: .85rem; background: var(--primary-soft); color: var(--primary-soft-text); border-radius: 8px; padding: 8px 10px; margin-top: 6px; white-space: pre-wrap; }
-</style>
+<link rel="stylesheet" href="{% static 'learning/css/group_progress.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -91,13 +83,5 @@
     {% endif %}
 </section>
 
-<script>
-    // Показать/скрыть форму комментария по кнопке в ячейке таблицы.
-    document.querySelectorAll('[data-comment-toggle]').forEach((button) => {
-        button.addEventListener('click', () => {
-            const form = document.getElementById(button.dataset.commentToggle);
-            if (form) form.hidden = !form.hidden;
-        });
-    });
-</script>
+<script src="{% static 'learning/js/group_progress.js' %}"></script>
 {% endblock %}
