@@ -1,9 +1,17 @@
+from datetime import timedelta
+
 from celery import shared_task
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Submission, TestCase, UserProgress
 from .services import execute_in_runner, RunnerError
+
+# Сабмишен, который дольше этого времени находится в очереди или выполняется,
+# считается зависшим: runner не дождётся его завершения никогда. Лимит больше
+# суммарного таймаута проверки (компиляция + тесты), чтобы не прерывать живые.
+STALE_SUBMISSION_MINUTES = 10
 
 
 def get_test_definitions(task):
@@ -115,3 +123,25 @@ def execute_submission(self, submission_id):
             progress.completed_at = None
         progress.save(update_fields=["code_solution", "completed", "completed_at"])
     return submission.status
+
+
+@shared_task(name="learning.tasks.fail_stale_submissions")
+def fail_stale_submissions():
+    """Сбрасывает в «failed» проверки, зависшие в очереди или выполнении.
+
+    Запускается beat каждые 5 минут (см. CELERY_BEAT_SCHEDULE): если worker
+    или runner упали после постановки в очередь, сабмишен иначе висел бы
+    вечно, а ученик не понимал бы, что произошло.
+    """
+    threshold = timezone.now() - timedelta(minutes=STALE_SUBMISSION_MINUTES)
+    stale = Submission.objects.filter(
+        status__in=[Submission.STATUS_QUEUED, Submission.STATUS_RUNNING],
+    ).filter(Q(started_at__lt=threshold) | Q(started_at__isnull=True, created_at__lt=threshold))
+    updated = 0
+    for submission in stale.iterator():
+        submission.status = Submission.STATUS_FAILED
+        submission.error_message = "Проверка не завершилась вовремя. Отправьте решение ещё раз."
+        submission.finished_at = timezone.now()
+        submission.save(update_fields=["status", "error_message", "finished_at"])
+        updated += 1
+    return updated

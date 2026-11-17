@@ -40,10 +40,11 @@
 | Сервис    | Назначение |
 |-----------|------------|
 | `web`     | Django + gunicorn: страницы, формы, JSON API для отправки решений. |
-| `worker`  | Celery: забирает решения из очереди и просит runner их выполнить. |
+| `worker`  | Celery: забирает решения из очереди и просит runner их выполнить; отправляет информационные письма. |
+| `beat`    | Celery beat: раз в 5 минут сбрасывает зависшие проверки (планировщик команд, код не выполняет). |
 | `runner`  | HTTP-сервис, поднимающий на каждый тест отдельный изолированный контейнер (`code-runner:latest`) без сети, с `cap_drop=ALL`, лимитом памяти 768 МБ и tmpfs в /tmp. |
 | `db`      | PostgreSQL. |
-| `redis`   | Брокер Celery. |
+| `redis`   | Брокер Celery и общий кэш (rate limiting). |
 
 Структура репозитория:
 
@@ -94,6 +95,46 @@ docker compose logs -f web        # логи
 docker compose exec web python manage.py test learning   # тесты
 docker compose restart web        # после правок шаблонов (gunicorn кэширует их)
 ```
+
+## Эксплуатация
+
+Бэкапы и аварийное восстановление:
+
+```bash
+# Резервная копия базы (выполнять по расписанию, хранить вне сервера)
+docker compose exec db pg_dump -U learning learning | gzip > backup-$(date +%F).sql.gz
+
+# Восстановление из копии
+gunzip -c backup-2026-01-01.sql.gz | docker compose exec -T db psql -U learning learning
+
+# Снять снапшот тома Postgres перед рискованными операциями
+docker run --rm -v learning-site_postgres_data:/data -v $(pwd):/backup alpine tar czf /backup/postgres-data.tgz -C /data .
+```
+
+Если что-то пошло не так:
+
+- **Проверки «висят» в очереди**: зависшие сабмишены сбрасывает beat автоматически
+  каждые 5 минут. Если это не происходит — `docker compose ps beat` и
+  `docker compose logs beat`.
+- **Решения не проверяются совсем**: смотрите `docker compose logs worker runner`;
+  runner должен быть healthy и знать актуальный `RUNNER_TOKEN`.
+- **Письма не доходят**: `docker compose logs worker` (информационные письма
+  шлются через очередь) и настройки `EMAIL_*` в `.env`; коды входа шлёт
+  процесс `web`, поэтому их ошибки видны в `docker compose logs web`.
+- **После правок шаблонов** страницы не меняются: `docker compose restart web`.
+
+Секреты и их ротация. Плейсхолдеры в `.env` (созданном из `.env.example`)
+нужно заменить до первого запуска; удобно генерировать значения так:
+
+```bash
+python3 -c "import secrets; print('SECRET_KEY=' + secrets.token_urlsafe(64))"
+python3 -c "import secrets; print('RUNNER_TOKEN=' + secrets.token_urlsafe(48))"
+```
+
+Периодически меняйте `SECRET_KEY` (завершает все сессии), `RUNNER_TOKEN`
+(значение должно совпадать у `web`/`worker` и `runner`), пароль Postgres и
+пароль почтового ящика. Файлы `.env` и `smtp.env` в репозиторий не
+коммитятся — они перечислены в `.gitignore`.
 
 ## Разработка
 

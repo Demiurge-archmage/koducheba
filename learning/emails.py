@@ -1,19 +1,52 @@
 """Отправка информационных писем пользователям.
 
-В отличие от кодов входа, эти письма не блокируют действие пользователя:
-любые ошибки SMTP глушатся, чтобы не ломать основной сценарий.
+Информационные письма (уведомления о назначениях, приглашениях, комментариях
+и дедлайнах) не блокируют действие пользователя: любые ошибки SMTP глушатся.
+При настроенном брокере (REDIS_URL) письма уходят через Celery-воркер,
+иначе — синхронно, чтобы локальная разработка работала без Redis.
+
+Коды входа и подтверждения аккаунта отправляются отдельно и синхронно —
+см. ``learning.views._send_auth_email``: их доставка критична для сценария.
 """
 
+import os
+
+from celery import shared_task
 from django.conf import settings
 from django.core.mail import send_mail
 
 
-def send_user_email(user, subject, body):
-    """Отправляет письмо адресу пользователя; возвращает True при успехе."""
+def _recipient(user):
     recipient = getattr(user, "email", "") or getattr(user, "username", "")
-    if not recipient or "@" not in recipient:
+    return recipient if recipient and "@" in recipient else None
+
+
+def send_user_email(user, subject, body):
+    """Отправляет письмо адресу пользователя синхронно; возвращает True при успехе."""
+    recipient = _recipient(user)
+    if not recipient:
         return False
     try:
         return bool(send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [recipient], fail_silently=True))
     except Exception:
         return False
+
+
+@shared_task(bind=True, name="learning.emails.send_user_email_task", max_retries=2, default_retry_delay=30)
+def send_user_email_task(self, subject, body, recipient):
+    """Отправка информационного письма воркером; повторяет при сбоях SMTP."""
+    try:
+        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [recipient], fail_silently=False)
+    except Exception as exc:
+        raise self.retry(exc=exc)
+
+
+def queue_user_email(user, subject, body):
+    """Ставит письмо в очередь Celery при наличии брокера, иначе шлёт синхронно."""
+    recipient = _recipient(user)
+    if not recipient:
+        return False
+    if os.environ.get("REDIS_URL"):
+        send_user_email_task.delay(subject, body, recipient)
+        return True
+    return send_user_email(user, subject, body)

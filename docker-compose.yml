@@ -46,7 +46,7 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
-    command: celery -A learning_project worker --loglevel=INFO --concurrency=${CELERY_CONCURRENCY:-2} --queues=submissions
+    command: celery -A learning_project worker --loglevel=INFO --concurrency=${CELERY_CONCURRENCY:-2} --queues=submissions,default
     depends_on:
       db:
         condition: service_healthy
@@ -55,6 +55,18 @@ services:
       runner:
         condition: service_healthy
     networks: [app, execution]
+
+  # Планировщик периодических задач (сброс зависших проверок, дедлайны).
+  # Команды только отправляет в Redis, сам код не выполняет.
+  beat:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    command: celery -A learning_project beat --loglevel=INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [app]
 
   runner:
     build:

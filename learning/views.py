@@ -29,7 +29,8 @@ from django.views.decorators.cache import never_cache
 
 from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, GroupInvitation, SiteNotification, AuthEmailToken, TrustedDevice, QuizQuestion, QuizSubmission, AssignmentDeadline, TaskComment
 from .tasks import execute_submission, get_test_definitions
-from .emails import send_user_email
+from .emails import queue_user_email
+from .ratelimit import rate_limit
 
 
 # Главная страница
@@ -172,6 +173,7 @@ def verify_email_code(request):
     return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации"})
 
 
+@rate_limit("verify_email_code", limit=10, window_seconds=600)
 def verify_email_code(request):
     user_id = request.session.get("registration_user_id")
     user = User.objects.filter(pk=user_id, email_verified=False).first()
@@ -218,6 +220,7 @@ def verify_email(request, token):
     return response
 
 
+@rate_limit("verify_login", limit=10, window_seconds=600)
 def verify_login(request):
     challenge_id = request.session.get("email_login_challenge")
     if not challenge_id:
@@ -364,6 +367,7 @@ def coordinator_panel(request):
 
 
 # Вход по электронной почте и паролю; новый браузер подтверждается одноразовым кодом.
+@rate_limit("login", limit=10, window_seconds=300)
 def login_view(request):
     if request.method != "POST":
         return render(request, "login.html", {"next_url": request.GET.get("next", "")})
@@ -412,6 +416,7 @@ def login_view(request):
 
 
 @login_required
+@rate_limit("profile_actions", limit=20, window_seconds=600)
 def profile_settings(request):
     if request.method == "POST":
         action = request.POST.get("action", "")
@@ -643,7 +648,7 @@ def _notify_new_assignments(group, assigned_modules, assigned_tasks, actor):
         f"группе «{group.name}»:\n{listing}\n\nОткройте сайт, чтобы приступить к работе."
     )
     for student in students:
-        send_user_email(student, subject, body)
+        queue_user_email(student, subject, body)
 
 
 def _send_deadline_reminders():
@@ -666,7 +671,7 @@ def _send_deadline_reminders():
             remaining = [task for task in tasks if not UserProgress.objects.filter(user=student, task=task, completed=True).exists()]
             if not remaining:
                 continue
-            send_user_email(
+            queue_user_email(
                 student,
                 f"Дедлайн в группе «{item.group.name}»",
                 f"Здравствуйте!\n\nНапоминаем: {title} в группе «{item.group.name}» нужно завершить до {due}.\n"
@@ -1988,7 +1993,7 @@ def add_student_to_group(request, group_id):
             notification_type=SiteNotification.TYPE_GROUP_INVITATION,
             message=f"Преподаватель {request.user.full_name or request.user.username} приглашает вас в группу «{group.name}».",
         )
-        send_user_email(
+        queue_user_email(
             student,
             f"Приглашение в группу «{group.name}»",
             f"Здравствуйте!\n\nПреподаватель {request.user.full_name or request.user.username} приглашает вас в группу «{group.name}».\n"
@@ -2235,7 +2240,7 @@ def save_task_comment(request, group_id, task_id, student_id):
         notification_type=SiteNotification.TYPE_COMMENT,
         message=f"Преподаватель {request.user.full_name or request.user.username} прокомментировал задачу «{task.title}».",
     )
-    send_user_email(
+    queue_user_email(
         student,
         f"Комментарий к задаче «{task.title}»",
         f"Здравствуйте!\n\nПреподаватель {request.user.full_name or request.user.username} оставил комментарий к задаче «{task.title}»:\n\n{text}\n\nОткройте задачу на сайте, чтобы увидеть его в контексте.",

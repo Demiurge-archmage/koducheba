@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 import os
+import sys
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -25,6 +26,17 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-development-key-chang
 DEBUG = os.environ.get("DEBUG", "False").lower() in {"1", "true", "yes"}
 ALLOWED_HOSTS = [host.strip() for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host.strip()]
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
+
+# В продакшене запрещаем запуск с секретом-заглушкой: иначе сессии и коды
+# подписываются известным ключом из репозитория. Тестовый прогон (DEBUG=False
+# принудительно) исключён: там ключ не влияет на безопасность.
+if (
+    not DEBUG
+    and SECRET_KEY == "django-insecure-development-key-change-before-deployment"
+    and "test" not in sys.argv
+):
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("Задайте SECRET_KEY в окружении: сейчас используется ключ-заглушка для разработки.")
 
 
 # Application definition
@@ -138,13 +150,26 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 CELERY_BROKER_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 CELERY_RESULT_BACKEND = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 CELERY_TASK_DEFAULT_QUEUE = "default"
-CELERY_TASK_ROUTES = {"learning.tasks.execute_submission": {"queue": "submissions"}}
+CELERY_TASK_ROUTES = {
+    # Очередь submissions обслуживает единственный worker; сюда же идёт
+    # техническая задача сброса зависших проверок.
+    "learning.tasks.execute_submission": {"queue": "submissions"},
+    "learning.tasks.fail_stale_submissions": {"queue": "submissions"},
+    "learning.emails.send_user_email_task": {"queue": "default"},
+}
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_TIME_LIMIT = 240
 CELERY_TASK_SOFT_TIME_LIMIT = 220
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# Периодические задачи обслуживаются отдельным контейнером beat (см. docker-compose.yml).
+CELERY_BEAT_SCHEDULE = {
+    "fail-stale-submissions": {
+        "task": "learning.tasks.fail_stale_submissions",
+        "schedule": 300.0,
+    },
+}
 
 RUNNER_URL = os.environ.get("RUNNER_URL", "http://127.0.0.1:8081/execute")
 RUNNER_TOKEN = os.environ.get("RUNNER_TOKEN", "")
@@ -155,10 +180,32 @@ SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False
 # Set only when the trusted reverse proxy overwrites X-Forwarded-Proto.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-if not DEBUG and os.environ.get("SECURE_SSL_REDIRECT", "False").lower() in {"1", "true", "yes"}:
-    SECURE_SSL_REDIRECT = True
+# HTTPS включается явно через SECURE_SSL_REDIRECT=True (значение уже стоит
+# в .env.example). При включении: редирект http→https, secure-cookie и HSTS.
+SECURE_SSL_REDIRECT = (not DEBUG) and os.environ.get("SECURE_SSL_REDIRECT", "False").lower() in {"1", "true", "yes"}
+if SECURE_SSL_REDIRECT:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = os.environ.get("SECURE_HSTS_PRELOAD", "False").lower() in {"1", "true", "yes"}
+
+# Кэш: Redis в контейнерной сборке (REDIS_URL задан), локальная память в разработке.
+# Кэш используется rate limiting'ом; на нескольких gunicorn-воркерах нужен общий
+# бэкенд, поэтому без REDIS_URL лимиты действуют per-process.
+if os.environ.get("REDIS_URL"):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": os.environ["REDIS_URL"],
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
