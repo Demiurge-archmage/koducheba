@@ -37,6 +37,16 @@
 {% if trusted_devices|length > 1 %}
 <div class="actions"><form method="post" onsubmit="return confirm('Отозвать доверие у всех остальных устройств?');">{% csrf_token %}<input type="hidden" name="action" value="revoke_other_devices"><button class="button secondary" type="submit">Отозвать все остальные</button></form></div>
 {% endif %}
+<h2 style="margin-top: 30px;">Уведомления</h2>
+<p class="muted">Информационные письма — о назначениях, комментариях преподавателя и дедлайнах. Письма с кодами входа и подтверждения аккаунта приходят всегда.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="notification_settings">
+<div class="field"><label style="display: flex; align-items: center; gap: 10px; font-weight: 500;"><input type="checkbox" name="email_notifications" {% if user.email_notifications %}checked{% endif %} style="width: auto;"> Получать информационные письма</label></div>
+<button class="button secondary" type="submit">Сохранить настройку</button></form>
+<h2 style="margin-top: 30px;">Опасная зона</h2>
+<p class="muted">Удаление аккаунта стирает ваше имя, логин, сохранённые решения и прогресс без возможности восстановления. Материалы преподавателя сначала нужно удалить отдельно.</p>
+<form method="post" onsubmit="return confirm('Удалить аккаунт безвозвратно? Сохранённые решения и прогресс будут стёрты.');">{% csrf_token %}<input type="hidden" name="action" value="delete_account">
+<div class="field" style="max-width: 340px;"><label for="delete-password">Пароль для подтверждения</label><input type="password" id="delete-password" name="password" autocomplete="current-password" required></div>
+<button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить аккаунт</button></form>
 </section>
 <script>
 (() => {

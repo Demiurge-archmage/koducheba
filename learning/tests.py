@@ -659,3 +659,105 @@ class ProductionReadinessTests(TestCase):
         self.assertTrue(queue_user_email(self.user, "Тема", "Тело письма"))
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].subject, "Тема")
+
+
+class PrivacyAndLimitsTests(TestCase):
+    """Страницы ошибок, согласие на ПДн, удаление аккаунта, настройка писем, квоты."""
+
+    def setUp(self):
+        self.student = User.objects.create_user(username="st@example.com", password="safe-password-123", full_name="Student", email_verified=True)
+        self.teacher = User.objects.create_user(username="tch@example.com", password="safe-password-123", full_name="Teacher", is_teacher=True)
+
+    def test_custom_404_page(self):
+        response = self.client.get("/definitely-not-a-page")
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, "Страница не найдена", status_code=404)
+
+    def test_registration_requires_personal_data_consent(self):
+        response = self.client.post(reverse("register"), {
+            "full_name": "New User", "email": "new@example.com",
+            "password": "unique-password-42",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(User.objects.filter(username="new@example.com").exists())
+
+        response = self.client.post(reverse("register"), {
+            "full_name": "New User", "email": "new@example.com",
+            "password": "unique-password-42", "personal_data_consent": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        user = User.objects.get(username="new@example.com")
+        self.assertIsNotNone(user.personal_data_consent_at)
+
+    def test_delete_account_with_wrong_password_rejected(self):
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("profile_settings"), {"action": "delete_account", "password": "wrong"})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(User.objects.filter(pk=self.student.pk).exists())
+
+    def test_teacher_with_content_cannot_delete_account(self):
+        Module.objects.create(title="M", created_by=self.teacher)
+        StudyGroup.objects.create(name="G", teacher=self.teacher)
+        self.client.force_login(self.teacher)
+        response = self.client.post(reverse("profile_settings"), {"action": "delete_account", "password": "safe-password-123"})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(User.objects.filter(pk=self.teacher.pk).exists())
+
+    def test_student_can_delete_account_and_progress_cascades(self):
+        module = Module.objects.create(title="M", created_by=self.teacher)
+        task = Task.objects.create(title="T", description="d", module=module)
+        UserProgress.objects.create(user=self.student, task=task, code_solution="x")
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("profile_settings"), {"action": "delete_account", "password": "safe-password-123"})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(User.objects.filter(pk=self.student.pk).exists())
+        self.assertEqual(UserProgress.objects.count(), 0)
+        # Сессия завершена: дашборд больше не открывается.
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 302)
+
+    def test_email_notification_preference_is_respected(self):
+        from .emails import queue_user_email
+
+        self.student.email_notifications = False
+        self.student.save(update_fields=["email_notifications"])
+        self.assertFalse(queue_user_email(self.student, "Тема", "Тело"))
+        self.assertEqual(len(mail.outbox), 0)
+
+        # Настройка включается и выключается из профиля.
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("profile_settings"), {"action": "notification_settings", "email_notifications": "on"})
+        self.assertEqual(response.status_code, 302)
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.email_notifications)
+        self.assertTrue(queue_user_email(self.student, "Тема", "Тело"))
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_module_quota_blocks_creation(self):
+        from unittest.mock import patch as mock_patch
+        self.client.force_login(self.teacher)
+        with mock_patch("learning.views.MAX_MODULES_PER_TEACHER", 0):
+            response = self.client.post(reverse("create_module"), {"title": "Too many"})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Module.objects.filter(created_by=self.teacher).exists())
+
+    def test_task_quota_blocks_creation(self):
+        from unittest.mock import patch as mock_patch
+        module = Module.objects.create(title="M", created_by=self.teacher)
+        self.client.force_login(self.teacher)
+        with mock_patch("learning.views.MAX_TASKS_PER_MODULE", 0):
+            response = self.client.post(
+                reverse("add_task", args=[module.pk]),
+                {"title": "T", "description": "d", "execution_mode": "program", "expected_output": "5"},
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Task.objects.filter(module=module).count(), 0)
+
+    def test_group_quota_blocks_creation(self):
+        from unittest.mock import patch as mock_patch
+        self.client.force_login(self.teacher)
+        with mock_patch("learning.views.MAX_GROUPS_PER_TEACHER", 0):
+            response = self.client.post(reverse("study_groups"), {"name": "New group"})
+        # Ошибка квоты показывается на той же странице, группа не создана.
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(StudyGroup.objects.filter(teacher=self.teacher).count(), 0)

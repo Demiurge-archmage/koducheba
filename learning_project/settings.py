@@ -51,6 +51,13 @@ INSTALLED_APPS = [
     'learning',
 ]
 
+# django-debug-toolbar для локальной диагностики запросов: DEBUG=1 DEBUG_TOOLBAR=1.
+if DEBUG and os.environ.get("DEBUG_TOOLBAR", "").lower() in {"1", "true", "yes"}:
+    INSTALLED_APPS.append("debug_toolbar")
+    MIDDLEWARE_INSERT_TOOLBAR = True
+else:
+    MIDDLEWARE_INSERT_TOOLBAR = False
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -60,6 +67,9 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+if MIDDLEWARE_INSERT_TOOLBAR:
+    MIDDLEWARE.insert(0, "debug_toolbar.middleware.DebugToolbarMiddleware")
+    INTERNAL_IPS = ["127.0.0.1"]
 
 ROOT_URLCONF = 'learning_project.urls'
 

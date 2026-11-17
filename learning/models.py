@@ -22,6 +22,11 @@ class User(AbstractUser):
         default="",
         help_text="Оформление интерфейса. Пустое значение — светлая тема по умолчанию.",
     )
+    # Информационные письма (назначения, комментарии, дедлайны). Коды входа
+    # и подтверждения аккаунта отправляются независимо от этой настройки.
+    email_notifications = models.BooleanField(default=True)
+    # Момент принятия согласия на обработку персональных данных при регистрации.
+    personal_data_consent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

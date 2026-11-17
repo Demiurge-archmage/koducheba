@@ -38,9 +38,34 @@ def index(request):
     return render(request, "index.html")
 
 
+# Кастомные страницы ошибок (подключены через handler* в learning_project/urls.py).
+# 500 не использует base.html: при серьёзном сбое (например, недоступна база)
+# контекстные процессоры и шаблоны с запросами к БД могут не сработать повторно.
+def error_400(request, exception):
+    return render(request, "errors/400.html", status=400)
+
+
+def error_403(request, exception):
+    return render(request, "errors/403.html", status=403)
+
+
+def error_404(request, exception):
+    return render(request, "errors/404.html", status=404)
+
+
+def error_500(request):
+    return render(request, "errors/500.html", status=500)
+
+
 # Email authentication helpers
 DEVICE_COOKIE = "trusted_device"
 DEVICE_MAX_AGE = 60 * 60 * 24 * 30  # 30 days
+
+# Квоты на объёмы контента одного преподавателя: защита от случайного
+# (или намеренного) заполнения базы; при необходимости меняются здесь.
+MAX_MODULES_PER_TEACHER = 50
+MAX_TASKS_PER_MODULE = 100
+MAX_GROUPS_PER_TEACHER = 50
 
 def _hash_secret(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
@@ -122,6 +147,9 @@ def register(request):
     if not full_name or len(full_name) > 100 or not email or not password:
         messages.error(request, "Заполните имя, электронную почту и пароль.")
         return redirect("register")
+    if request.POST.get("personal_data_consent") != "on":
+        messages.error(request, "Для регистрации необходимо согласие на обработку персональных данных.")
+        return redirect("register")
     try:
         validate_email(email)
     except ValidationError:
@@ -139,7 +167,7 @@ def register(request):
         return redirect("register")
     user = None
     try:
-        user = User.objects.create_user(username=email, email=email, password=password, full_name=full_name, is_teacher=False, email_verified=False, is_active=True)
+        user = User.objects.create_user(username=email, email=email, password=password, full_name=full_name, is_teacher=False, email_verified=False, is_active=True, personal_data_consent_at=timezone.now())
         request.session["registration_user_id"] = user.pk
         _issue_session_email_code(request, user, "registration", "Код подтверждения регистрации",
                                   f"Здравствуйте, {user.full_name}! Введите код на сайте для подтверждения почты.")
@@ -433,6 +461,36 @@ def profile_settings(request):
             request.user.save(update_fields=["full_name"])
             messages.success(request, "Отображаемое имя обновлено.")
             return redirect("profile_settings")
+        if action == "notification_settings":
+            request.user.email_notifications = request.POST.get("email_notifications") == "on"
+            request.user.save(update_fields=["email_notifications"])
+            if request.user.email_notifications:
+                messages.success(request, "Информационные письма включены.")
+            else:
+                messages.success(request, "Информационные письма отключены. Коды входа продолжат приходить.")
+            return redirect("profile_settings")
+        if action == "delete_account":
+            # Удаляем аккаунт по подтверждению паролем. Преподавателю сначала
+            # нужно удалить свои группы и модули — иначе они пропадут у учеников
+            # каскадно (StudyGroup.teacher и Module.created_by — CASCADE).
+            password = request.POST.get("password", "")
+            if not request.user.check_password(password):
+                messages.error(request, "Неверный пароль. Аккаунт не удалён.")
+                return redirect("profile_settings")
+            owned_groups = request.user.teaching_groups.count()
+            owned_modules = request.user.created_modules.count()
+            if owned_groups or owned_modules:
+                messages.error(
+                    request,
+                    f"Нельзя удалить аккаунт: у вас есть {owned_groups} групп и {owned_modules} модулей. "
+                    "Сначала удалите их (или попросите координатера снять права преподавателя).",
+                )
+                return redirect("profile_settings")
+            username = request.user.username
+            request.user.delete()  # прогресс, отправки и устройства удаляются каскадно.
+            logout(request)
+            messages.success(request, f"Аккаунт {username} удалён. Данные останутся у преподавателей только в обезличенном виде статистики.")
+            return redirect("index")
         if action == "send_code":
             username = request.POST.get("username", "").strip().lower()
             password = request.POST.get("new_password", "")
@@ -711,14 +769,14 @@ def dashboard(request):
         pass
 
     if request.user.is_superuser:
-        modules = Module.objects.all().annotate(total_tasks=Count("tasks", distinct=True)).order_by("order", "id")
+        modules = Module.objects.all().select_related("created_by").annotate(total_tasks=Count("tasks", distinct=True)).order_by("order", "id")
         for module in modules:
             completed = UserProgress.objects.filter(user=request.user, task__module=module, completed=True).exclude(task__test_cases=[]).count()
             module.progress = {"completed": completed, "total": module.total_tasks, "percent": completed / module.total_tasks * 100 if module.total_tasks else 0}
         return render(request, "dashboard.html", {"modules": modules, "is_student_view": False})
 
     if request.user.is_teacher or request.user.is_teacher_coordinator:
-        modules = Module.objects.filter(created_by=request.user).annotate(
+        modules = Module.objects.filter(created_by=request.user).select_related("created_by").annotate(
             total_tasks=Count("tasks", distinct=True),
             completed_tasks=Count("tasks", filter=Q(tasks__user_progress__user=request.user, tasks__user_progress__completed=True) & ~Q(tasks__test_cases=[]), distinct=True),
         ).order_by("order", "id")
@@ -731,7 +789,7 @@ def dashboard(request):
     all_module_ids = set()
     for group in groups:
         task_filter = Q(tasks__groups=group) | (Q(tasks__groups__isnull=True) & Q(groups=group))
-        group_modules = Module.objects.filter(Q(groups=group) | Q(tasks__groups=group)).distinct().annotate(
+        group_modules = Module.objects.filter(Q(groups=group) | Q(tasks__groups=group)).distinct().select_related("created_by").annotate(
             total_tasks=Count("tasks", filter=task_filter, distinct=True),
             completed_tasks=Count(
                 "tasks",
@@ -1248,6 +1306,10 @@ def create_module(request):
         messages.error(request, "Введите название модуля длиной от 1 до 200 символов.")
         return redirect("create_module")
 
+    if Module.objects.filter(created_by=request.user).count() >= MAX_MODULES_PER_TEACHER:
+        messages.error(request, f"Достигнут лимит: не больше {MAX_MODULES_PER_TEACHER} модулей у одного преподавателя.")
+        return redirect("create_module")
+
     Module.objects.create(
         title=title,
         description=description.strip(),
@@ -1268,6 +1330,9 @@ def add_task(request, module_id):
     module = owned_module_or_404(request, module_id)
     if request.method != "POST":
         return render(request, "add_task.html", _add_task_context(module))
+    if module.tasks.count() >= MAX_TASKS_PER_MODULE:
+        messages.error(request, f"В модуле не может быть больше {MAX_TASKS_PER_MODULE} задач.")
+        return redirect("view_module", module_id=module.pk)
 
     title = request.POST.get("title", "").strip()
     description = request.POST.get("description", "").strip()
@@ -1567,6 +1632,8 @@ def upload_task_json(request, module_id):
     module = owned_module_or_404(request, module_id)
 
     try:
+        if module.tasks.count() >= MAX_TASKS_PER_MODULE:
+            raise ValueError(f"В модуле не может быть больше {MAX_TASKS_PER_MODULE} задач")
         data = _read_upload(request)
         if not isinstance(data, dict):
             raise ValueError("Корень JSON должен быть объектом с описанием задачи")
@@ -1838,6 +1905,8 @@ def study_groups(request):
         description = request.POST.get("description", "").strip()
         if not name or len(name) > 120:
             messages.error(request, "Название группы обязательно и должно быть не длиннее 120 символов.")
+        elif StudyGroup.objects.filter(teacher=request.user).count() >= MAX_GROUPS_PER_TEACHER:
+            messages.error(request, f"Достигнут лимит: не больше {MAX_GROUPS_PER_TEACHER} групп у одного преподавателя.")
         else:
             group = StudyGroup.objects.create(
                 name=name,

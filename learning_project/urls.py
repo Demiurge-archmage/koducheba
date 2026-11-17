@@ -22,3 +22,15 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("learning.urls")),
 ]
+
+# Кастомные страницы ошибок.
+handler400 = "learning.views.error_400"
+handler403 = "learning.views.error_403"
+handler404 = "learning.views.error_404"
+handler500 = "learning.views.error_500"
+
+# Панель отладки запросов: только при DEBUG=1 и явном DEBUG_TOOLBAR=1.
+from django.conf import settings  # noqa: E402
+
+if settings.DEBUG and "debug_toolbar" in settings.INSTALLED_APPS:
+    urlpatterns.insert(0, path("__debug__/", include("debug_toolbar.urls")))

@@ -42,7 +42,13 @@ def send_user_email_task(self, subject, body, recipient):
 
 
 def queue_user_email(user, subject, body):
-    """Ставит письмо в очередь Celery при наличии брокера, иначе шлёт синхронно."""
+    """Ставит письмо в очередь Celery при наличии брокера, иначе шлёт синхронно.
+
+    Уважает настройку пользователя: при отключенных информационных письмах
+    письмо не отправляется (коды входа этой настройкой не затрагиваются).
+    """
+    if getattr(user, "email_notifications", True) is False:
+        return False
     recipient = _recipient(user)
     if not recipient:
         return False
