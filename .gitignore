@@ -4,3 +4,4 @@ __pycache__/
 # Локальные файлы окружения с секретами
 .env
 smtp.env
+staticfiles/
