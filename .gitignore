@@ -6,4 +6,5 @@ __pycache__/
 smtp.env
 staticfiles/
 dist/
-koducheba-hosting.tar.gz
+koducheba-hosting.zip
+koducheba-hosting/

@@ -29,7 +29,13 @@ services:
     networks: [app]
 
   web:
-    build: .
+    build:
+      context: .
+      args:
+        # При медленном доступе к PyPI задайте зеркало в .env, например
+        # PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PIP_TIMEOUT: ${PIP_TIMEOUT:-60}
     restart: unless-stopped
     env_file: .env
     command: sh -c "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn learning_project.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
@@ -43,7 +49,11 @@ services:
     networks: [app]
 
   worker:
-    build: .
+    build:
+      context: .
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PIP_TIMEOUT: ${PIP_TIMEOUT:-60}
     restart: unless-stopped
     env_file: .env
     command: celery -A learning_project worker --loglevel=INFO --concurrency=${CELERY_CONCURRENCY:-2} --queues=submissions,default
@@ -59,7 +69,11 @@ services:
   # Планировщик периодических задач (сброс зависших проверок, дедлайны).
   # Команды только отправляет в Redis, сам код не выполняет.
   beat:
-    build: .
+    build:
+      context: .
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PIP_TIMEOUT: ${PIP_TIMEOUT:-60}
     restart: unless-stopped
     env_file: .env
     command: celery -A learning_project beat --loglevel=INFO
@@ -87,9 +101,32 @@ services:
       retries: 20
     networks: [execution]
 
+  # Опциональный HTTPS-шлюз: сам получает и продлевает сертификат Let's Encrypt.
+  # Запуск: SITE_ADDRESS=ваш.домен docker compose --profile https up -d caddy
+  # Нужны открытые порты 80/443 и A-запись домена на этот сервер.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["https"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    networks: [app]
+
 volumes:
   postgres_data:
   redis_data:
+  caddy_data:
+  caddy_config:
 
 networks:
   app:

@@ -1,0 +1,6 @@
+# HTTPS-шлюз (опциональный сервис docker compose --profile https).
+# Запуск: SITE_ADDRESS=ваш.домен docker compose --profile https up -d caddy
+# Адрес подставляется из переменной окружения SITE_ADDRESS.
+{$SITE_ADDRESS} {
+	reverse_proxy web:8000
+}

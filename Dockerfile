@@ -6,7 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# Сеть до PyPI бывает медленной/фильтрованной: индекс и таймаут вынесены
+# в build args (PIP_INDEX_URL, PIP_TIMEOUT) — см. docker-compose.yml и README.
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG PIP_TIMEOUT=60
+RUN pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" --timeout "${PIP_TIMEOUT}" --retries 10 -r requirements.txt
 COPY . .
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /app/staticfiles \

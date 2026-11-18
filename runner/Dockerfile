@@ -9,7 +9,7 @@ RUN apt-get update \
     && apt-get update \
     && apt-get install -y --no-install-recommends dotnet-sdk-8.0 \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir 'docker>=7.1,<8.0'
+    && pip install --no-cache-dir --timeout 120 --retries 10 'docker>=7.1,<8.0'
 WORKDIR /app
 COPY runner_service.py execute.py ./
 EXPOSE 8081
