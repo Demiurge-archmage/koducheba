@@ -145,6 +145,12 @@ class Submission(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            # Частые фильтры: лимит одновременных проверок ученика (user+status),
+            # агрегации попыток по задаче в дашборде группы (task+user).
+            models.Index(fields=["user", "status"], name="submission_user_status_idx"),
+            models.Index(fields=["task", "user"], name="submission_task_user_idx"),
+        ]
 
     def __str__(self):
         return f"{self.user.username} — {self.task.title} ({self.status})"

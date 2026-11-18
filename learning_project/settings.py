@@ -69,6 +69,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Сжатие HTML-ответов; статику сжимает WhiteNoise отдельно.
+    'django.middleware.gzip.GZipMiddleware',
 ]
 if MIDDLEWARE_INSERT_TOOLBAR:
     MIDDLEWARE.insert(0, "debug_toolbar.middleware.DebugToolbarMiddleware")
@@ -197,6 +199,9 @@ RUNNER_TOKEN = os.environ.get("RUNNER_TOKEN", "")
 MAX_SUBMISSION_CODE_LENGTH = 50_000
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+# Не передаём referrer сторонним сайтам: в URL страниц нет секретов, но и
+# лишняя утечка источника перехода не нужна.
+SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False
 # Set only when the trusted reverse proxy overwrites X-Forwarded-Proto.
@@ -253,3 +258,15 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL",
     EMAIL_HOST_USER,
 )
+
+# Sentry: ошибки web/worker уходят в мониторинг, если задан SENTRY_DSN.
+# Без DSN интеграция полностью выключена и на работу не влияет.
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "").strip()
+if SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        traces_sample_rate=0.1,
+        send_default_pii=False,
+    )
