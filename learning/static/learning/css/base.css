@@ -356,6 +356,13 @@ html.theme-animating *::after {
   padding: clamp(20px, 3vw, 32px);
   box-shadow: var(--shadow);
 }
+/* Идущие подряд карточки-секции разделяются вертикальным отступом
+   (схлопывается с margin-bottom соседней карточки). */
+.card + .card,
+.card + details.card,
+details.card + .card {
+  margin-top: 28px;
+}
 .eyebrow {
   color: var(--primary);
   text-transform: uppercase;
@@ -368,6 +375,7 @@ h2,
 h3 {
   line-height: 1.2;
   letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
 }
 h1 {
   font-size: clamp(2rem, 5vw, 3.5rem);
@@ -489,7 +497,25 @@ body[data-theme="dark"] .message {
   align-items: end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
+}
+/* Кнопки действий в шапке секции выравниваются сеткой: одинаковая ширина
+   и ровные ряды независимо от того, ссылка это или форма с кнопкой. */
+.section-heading .actions {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(190px, 1fr));
+  align-items: stretch;
+}
+.section-heading .actions form {
+  margin: 0;
+  display: flex;
+}
+.section-heading .actions .button {
+  width: 100%;
+}
+.card + .section-heading {
+  margin-top: 34px;
 }
 .section-heading p {
   margin: 0;
@@ -788,6 +814,10 @@ body[data-theme="dark"] input[type="search"] {
   .task-row .actions {
     flex-wrap: wrap;
     justify-content: flex-start;
+  }
+  .section-heading .actions {
+    width: 100%;
+    grid-template-columns: 1fr;
   }
 }
 /* Широкоформатные экраны: на мониторах от ~1600px контент занимает больше
