@@ -49,7 +49,15 @@
 Структура репозитория:
 
 ```
-learning/            приложение Django: модели, views, шаблоны, тема оформления
+learning/            приложение Django
+  views/             представления по областям: auth, tasks, groups,
+                     coordinator, dashboard, core (+ __init__ реэкспортирует всё)
+  services/          бизнес-логика: runner (клиент исполнителя), content
+                     (тесты и бланки задач), imports (JSON), assignments
+                     (дедлайны и назначения), students (поиск учеников)
+  permissions.py     проверка ролей и владения объектами
+  selectors.py       видимые модули/задачи, статистика ученика
+  models.py, emails.py, tasks.py (Celery), шаблоны, тема оформления
 learning_project/    настройки Django, Celery, маршруты
 runner/              сервис проверки кода: Dockerfile песочницы, execute.py, HTTP-сервис
 docker-compose.yml   оркестрация всех сервисов
@@ -57,9 +65,9 @@ docker-compose.yml   оркестрация всех сервисов
 
 Ключевые места при редактировании:
 
-- список языков — белые списки в `learning/views.py`, `runner/execute.py`
-  (`SUPPORTED`) и `runner/runner_service.py` (`SUPPORTED_LANGUAGES`), галочки
-  в шаблонах `add_task.html` / `edit_task.html`;
+- список языков — белые списки в `learning/views/tasks.py`, `learning/services/imports.py`,
+  `runner/execute.py` (`SUPPORTED`) и `runner/runner_service.py` (`SUPPORTED_LANGUAGES`),
+  галочки в шаблонах `add_task.html` / `edit_task.html`;
 - лимиты проверки — `runner/execute.py` (таймауты теста и компиляции,
   размер вывода) и `runner/runner_service.py` (лимиты контейнера);
 - оформление и клиентские скрипты — статические файлы в

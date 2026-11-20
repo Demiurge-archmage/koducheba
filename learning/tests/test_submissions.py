@@ -26,7 +26,7 @@ class SubmissionViewsTests(TestCase):
 
     def test_submission_is_queued_and_not_executed_in_web_process(self):
         self.client.force_login(self.student)
-        with patch("learning.views.execute_submission.delay") as enqueue:
+        with patch("learning.views.tasks.execute_submission.delay") as enqueue:
             response = self.client.post(
                 reverse("check_code"),
                 data=json.dumps({"task_id": self.task.pk, "language": "python", "code": "def add(a, b): return a + b"}),
@@ -53,7 +53,7 @@ class SubmissionViewsTests(TestCase):
         self.task.allowed_languages = ["rust"]
         self.task.save(update_fields=["allowed_languages"])
         self.client.force_login(self.student)
-        with patch("learning.views.execute_submission.delay") as enqueue:
+        with patch("learning.views.tasks.execute_submission.delay") as enqueue:
             response = self.client.post(
                 reverse("check_code"),
                 data=json.dumps({"task_id": self.task.pk, "language": "rust", "code": "fn main() {}"}),
@@ -183,7 +183,7 @@ class MultiLanguageTaskTests(TestCase):
 
     def test_code_check_accepts_cpp_for_task(self):
         self.client.force_login(self.student)
-        with patch("learning.views.execute_submission.delay") as enqueue:
+        with patch("learning.views.tasks.execute_submission.delay") as enqueue:
             response = self.client.post(
                 reverse("check_code"),
                 data=json.dumps({"task_id": self.task.pk, "language": "cpp", "code": "#include <iostream>\nint main(){int a,b; std::cin>>a>>b; std::cout<<a+b;}"}),

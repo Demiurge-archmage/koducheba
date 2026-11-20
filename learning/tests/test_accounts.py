@@ -161,7 +161,7 @@ class PrivacyAndLimitsTests(TestCase):
     def test_module_quota_blocks_creation(self):
         from unittest.mock import patch as mock_patch
         self.client.force_login(self.teacher)
-        with mock_patch("learning.views.MAX_MODULES_PER_TEACHER", 0):
+        with mock_patch("learning.views.tasks.MAX_MODULES_PER_TEACHER", 0):
             response = self.client.post(reverse("create_module"), {"title": "Too many"})
         self.assertEqual(response.status_code, 302)
         self.assertFalse(Module.objects.filter(created_by=self.teacher).exists())
@@ -170,7 +170,7 @@ class PrivacyAndLimitsTests(TestCase):
         from unittest.mock import patch as mock_patch
         module = Module.objects.create(title="M", created_by=self.teacher)
         self.client.force_login(self.teacher)
-        with mock_patch("learning.views.MAX_TASKS_PER_MODULE", 0):
+        with mock_patch("learning.views.tasks.MAX_TASKS_PER_MODULE", 0):
             response = self.client.post(
                 reverse("add_task", args=[module.pk]),
                 {"title": "T", "description": "d", "execution_mode": "program", "expected_output": "5"},
@@ -181,7 +181,7 @@ class PrivacyAndLimitsTests(TestCase):
     def test_group_quota_blocks_creation(self):
         from unittest.mock import patch as mock_patch
         self.client.force_login(self.teacher)
-        with mock_patch("learning.views.MAX_GROUPS_PER_TEACHER", 0):
+        with mock_patch("learning.views.groups.MAX_GROUPS_PER_TEACHER", 0):
             response = self.client.post(reverse("study_groups"), {"name": "New group"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(StudyGroup.objects.filter(teacher=self.teacher).count(), 0)

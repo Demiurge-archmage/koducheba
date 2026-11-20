@@ -1,3 +1,10 @@
+"""Проверка решений: клиент внешнего исполнителя кода (runner).
+
+Пользовательский код никогда не исполняется в процессе Django — представление
+создаёт отправку (Submission), а Celery-задача ``learning.tasks`` обращается
+к runner через этот клиент.
+"""
+
 import json
 import urllib.error
 import urllib.request
