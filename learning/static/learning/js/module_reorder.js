@@ -42,6 +42,7 @@
         const orderedIds = rows().map((item) => Number(item.dataset.taskId));
         try {
             await apiFetch(list.dataset.reorderUrl, {
+                method: 'POST',
                 body: { task_ids: orderedIds },
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
             });

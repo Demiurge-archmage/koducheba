@@ -23,8 +23,10 @@ window.LearningCore = (() => {
 
     // Универсальный запрос: CSRF ставится автоматически для не-GET,
     // тело сериализуется в JSON, если это не FormData/строка.
+    // Запрос с телом без явного метода отправляется как POST.
     // Бросает ApiError с сообщением поля error ответа (или общим текстом).
     async function apiFetch(url, { method = "GET", body, headers = {}, signal } = {}) {
+        if (body !== undefined && method === "GET") method = "POST";
         const options = {
             method,
             credentials: "same-origin",

@@ -47,6 +47,7 @@
         setStatus("Сохранение…");
         try {
             await apiFetch(CONFIG.urls.save, {
+                method: "POST",
                 body: { task_id: taskId, code: codeInput.value }
             });
             dirty = false;
@@ -66,7 +67,7 @@
             if (!window.confirm("Очистить редактор и удалить сохранённый код? Отметка о выполнении сохранится.")) return;
             resetButton.disabled = true;
             try {
-                await apiFetch(CONFIG.urls.reset, { body: { task_id: taskId } });
+                await apiFetch(CONFIG.urls.reset, { method: "POST", body: { task_id: taskId } });
                 codeInput.value = "";
                 dirty = false;
                 setStatus("Редактор очищен. Можно начинать заново.", "pending");
@@ -145,6 +146,7 @@
         resultsList.replaceChildren();
         try {
             const queued = await apiFetch(CONFIG.urls.check, {
+                method: "POST",
                 body: { task_id: taskId, code: codeInput.value, language: languageInput.value }
             });
             const data = await pollSubmission(queued.submission_id);
@@ -232,7 +234,7 @@
             quizResult.hidden = false;
             quizResult.textContent = "Отправляем ответы…";
             try {
-                const data = await apiFetch(CONFIG.urls.quiz, { body: { answers } });
+                const data = await apiFetch(CONFIG.urls.quiz, { method: "POST", body: { answers } });
                 quizResult.textContent = "Результат: " + data.score + " из " + data.max_score + " баллов. " +
                     (data.passed ? "Бланк пройден полностью." : "Ответьте на остальные вопросы — бланк можно пересдать.");
                 if (quizScoreBadge) {

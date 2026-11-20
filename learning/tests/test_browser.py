@@ -89,3 +89,49 @@ class EditorLayoutBrowserTests(StaticLiveServerTestCase):
                 self.assertAlmostEqual(condition["width"], editor["width"], delta=1)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
         context.close()
+
+    def test_check_solution_sends_request_and_shows_results(self):
+        """Регрессия: запрос проверки уходит на сервер и результат отображается
+        (раньше fetch падал с «GET Request cannot have a body» до отправки)."""
+        from unittest.mock import patch
+
+        from django.utils import timezone
+
+        from learning.models import Submission
+
+        def complete_immediately(submission_id):
+            Submission.objects.filter(pk=submission_id).update(
+                status=Submission.STATUS_COMPLETED,
+                score=1,
+                max_score=1,
+                results=[{"test_number": 1, "passed": True, "visibility": "public", "expected": 5, "output": 5}],
+                finished_at=timezone.now(),
+            )
+
+        self.client.force_login(self.student)
+        context = self.browser.new_context(viewport={"width": 1366, "height": 768})
+        context.add_cookies([{
+            "name": settings.SESSION_COOKIE_NAME,
+            "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+            "url": self.live_server_url,
+            "httpOnly": True,
+            "sameSite": "Lax",
+        }])
+        with patch("learning.views.tasks.execute_submission") as enqueue:
+            enqueue.delay.side_effect = complete_immediately
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse("task_editor", args=[self.task.pk]), wait_until="networkidle")
+            page.fill("#code", "def add_numbers(a, b): return a + b")
+            page.click("#check-button")
+            page.wait_for_selector("#results-section:not([hidden])", timeout=10000)
+            # Опрос статуса идёт ~раз в секунду: ждём итоговый заголовок.
+            page.wait_for_function(
+                "['Все проверки пройдены', 'Есть ошибки', 'Не удалось проверить решение']"
+                ".some(t => document.getElementById('results-title').textContent.includes(t))",
+                timeout=10000,
+            )
+            self.assertIn("Все проверки пройдены", page.text_content("#results-title"))
+            results_text = page.text_content("#results-section")
+            self.assertNotIn("Request cannot have a body", results_text)
+            self.assertIn("пройден", results_text)
+        context.close()
