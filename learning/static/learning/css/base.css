@@ -1155,6 +1155,40 @@ details.soft-panel {
 .min-w-220 {
   min-width: 220px;
 }
+/* Вкладки (настройки аккаунта): переключение кнопками, как вкладки
+   в браузере — подчёркивание активной, панели ниже. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin: 20px 0 24px;
+}
+.tab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 650;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab[aria-selected="true"] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.tab-panel[hidden] {
+  display: none;
+}
 .card-title {
   font-size: 1.2rem;
   margin-bottom: 5px;

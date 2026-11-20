@@ -16,6 +16,7 @@ from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -381,7 +382,7 @@ def profile_settings(request):
                 messages.success(request, "Информационные письма включены.")
             else:
                 messages.success(request, "Информационные письма отключены. Коды входа продолжат приходить.")
-            return redirect("profile_settings")
+            return redirect(f"{reverse('profile_settings')}?tab=notifications")
         if action == "delete_account":
             # Удаляем аккаунт по подтверждению паролем. Преподавателю сначала
             # нужно удалить свои группы и модули — иначе они пропадут у учеников
@@ -389,7 +390,7 @@ def profile_settings(request):
             password = request.POST.get("password", "")
             if not request.user.check_password(password):
                 messages.error(request, "Неверный пароль. Аккаунт не удалён.")
-                return redirect("profile_settings")
+                return redirect(f"{reverse('profile_settings')}?tab=danger")
             owned_groups = request.user.teaching_groups.count()
             owned_modules = request.user.created_modules.count()
             if owned_groups or owned_modules:
@@ -398,7 +399,7 @@ def profile_settings(request):
                     f"Нельзя удалить аккаунт: у вас есть {owned_groups} групп и {owned_modules} модулей. "
                     "Сначала удалите их (или попросите координатера снять права преподавателя).",
                 )
-                return redirect("profile_settings")
+                return redirect(f"{reverse('profile_settings')}?tab=danger")
             username = request.user.username
             request.user.delete()  # прогресс, отправки и устройства удаляются каскадно.
             logout(request)
@@ -519,7 +520,7 @@ def profile_settings(request):
         if action == "revoke_device":
             TrustedDevice.objects.filter(user=request.user, pk=request.POST.get("device_id", "")).delete()
             messages.success(request, "Устройство удалено из доверенных.")
-            return redirect("profile_settings")
+            return redirect(f"{reverse('profile_settings')}?tab=devices")
         if action == "revoke_other_devices":
             raw = request.COOKIES.get(DEVICE_COOKIE, "")
             others = TrustedDevice.objects.filter(user=request.user)
@@ -527,7 +528,7 @@ def profile_settings(request):
                 others = others.exclude(token_hash=_hash_secret(raw))
             deleted, _ = others.delete()
             messages.success(request, f"Доверенные устройства отозваны: {deleted}. Это устройство остаётся доверенным.")
-            return redirect("profile_settings")
+            return redirect(f"{reverse('profile_settings')}?tab=devices")
     raw = request.COOKIES.get(DEVICE_COOKIE, "")
     devices = TrustedDevice.objects.filter(user=request.user, expires_at__gt=timezone.now()).order_by("-last_used_at")
     return render(

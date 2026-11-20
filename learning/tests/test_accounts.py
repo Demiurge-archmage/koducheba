@@ -92,7 +92,7 @@ class CoordinatorPanelAndSettingsTests(TestCase):
         self.client.force_login(self.student)
         self.client.cookies["trusted_device"] = "raw-token"
         response = self.client.post(reverse("profile_settings"), {"action": "revoke_other_devices"})
-        self.assertRedirects(response, reverse("profile_settings"))
+        self.assertRedirects(response, f"{reverse('profile_settings')}?tab=devices")
         self.assertTrue(TrustedDevice.objects.filter(pk=current.pk).exists())
         self.assertFalse(TrustedDevice.objects.filter(pk=other.pk).exists())
 
@@ -108,7 +108,7 @@ class CoordinatorPanelAndSettingsTests(TestCase):
         )
         self.client.force_login(self.student)
         response = self.client.get(reverse("profile_settings"))
-        self.assertContains(response, "Доверенные устройства")
+        self.assertContains(response, 'data-tab-panel="devices"')
         self.assertContains(response, "Браузер")
 
 
