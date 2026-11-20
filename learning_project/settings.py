@@ -193,6 +193,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "learning.tasks.fail_stale_submissions",
         "schedule": 300.0,
     },
+    "send-deadline-reminders": {
+        "task": "learning.tasks.send_deadline_reminders",
+        "schedule": 600.0,
+    },
 }
 
 RUNNER_URL = os.environ.get("RUNNER_URL", "http://127.0.0.1:8081/execute")

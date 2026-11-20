@@ -136,6 +136,31 @@ class SubmissionTaskTests(TestCase):
 
     @override_settings(RUNNER_TOKEN="unit-test-token")
     @patch("learning.tasks.execute_in_runner")
+    def test_completed_submission_is_not_reprocessed_on_duplicate_delivery(self, runner):
+        runner.return_value = [
+            {"passed": True, "expected": 5, "output": 5},
+            {"passed": True, "expected": 0, "output": 0},
+        ]
+        execute_submission.run(self.submission.pk)
+        execute_submission.run(self.submission.pk)
+        runner.assert_called_once()
+        self.submission.refresh_from_db()
+        self.assertEqual(self.submission.status, Submission.STATUS_COMPLETED)
+
+    @override_settings(RUNNER_TOKEN="unit-test-token")
+    @patch("learning.tasks.execute_in_runner")
+    def test_failed_submission_is_not_reprocessed(self, runner):
+        from django.utils import timezone
+
+        Submission.objects.filter(pk=self.submission.pk).update(
+            status=Submission.STATUS_FAILED, error_message="old failure", finished_at=timezone.now(),
+        )
+        result = execute_submission.run(self.submission.pk)
+        runner.assert_not_called()
+        self.assertEqual(result, Submission.STATUS_FAILED)
+
+    @override_settings(RUNNER_TOKEN="unit-test-token")
+    @patch("learning.tasks.execute_in_runner")
     def test_failed_hidden_test_does_not_reveal_expected_output(self, runner):
         runner.return_value = [
             {"passed": True, "expected": 5, "output": 5},

@@ -1,15 +1,13 @@
-"""Назначения группам: дедлайны, напоминания, уведомления о новых материалах."""
+"""Назначения группам: дедлайны и уведомления о новых материалах."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from django.contrib import messages
 from django.db.models import Q
 from django.utils import timezone
 
 from ..emails import queue_user_email
-from ..models import AssignmentDeadline, SiteNotification, Task, UserProgress
-
-DEADLINE_REMINDER_WINDOW = timedelta(hours=24)
+from ..models import AssignmentDeadline, SiteNotification, Task
 
 
 def group_tasks(group):
@@ -66,16 +64,18 @@ def notify_new_assignments(group, assigned_modules, assigned_tasks, actor):
         return
     students = list(group.students.filter(is_active=True))
     subject = f"Новые материалы в группе «{group.name}»"
-    for kind, title, obj in targets:
-        for student in students:
-            SiteNotification.objects.create(
-                recipient=student,
-                actor=actor,
-                group=group,
-                task=obj if isinstance(obj, Task) else None,
-                notification_type=SiteNotification.TYPE_ASSIGNMENT,
-                message=f"Преподаватель {actor.full_name or actor.username} назначил {kind} «{title}» в группе «{group.name}».",
-            )
+    SiteNotification.objects.bulk_create([
+        SiteNotification(
+            recipient=student,
+            actor=actor,
+            group=group,
+            task=obj if isinstance(obj, Task) else None,
+            notification_type=SiteNotification.TYPE_ASSIGNMENT,
+            message=f"Преподаватель {actor.full_name or actor.username} назначил {kind} «{title}» в группе «{group.name}».",
+        )
+        for kind, title, obj in targets
+        for student in students
+    ])
     listing = "\n".join(f"- {kind} «{title}»" for kind, title, _ in targets)
     body = (
         f"Здравствуйте!\n\nПреподаватель {actor.full_name or actor.username} назначил новые материалы "
@@ -83,33 +83,3 @@ def notify_new_assignments(group, assigned_modules, assigned_tasks, actor):
     )
     for student in students:
         queue_user_email(student, subject, body)
-
-
-def send_deadline_reminders():
-    """Напоминает ученикам о дедлайнах в пределах суток; вызывается при заходе на дашборд.
-
-    Отдельного планировщика в проекте нет, поэтому проверка выполняется лениво:
-    один проход по дедлайнам занимает доли секунды и не мешает отрисовке страницы.
-    """
-    now = timezone.now()
-    soon = AssignmentDeadline.objects.filter(deadline__gt=now, deadline__lte=now + DEADLINE_REMINDER_WINDOW, reminder_sent=False).select_related("group", "module", "task")
-    for item in soon:
-        if item.module_id:
-            tasks = list(group_tasks(item.group).filter(module=item.module))
-            title = f"модуль «{item.module.title}»"
-        else:
-            tasks = [item.task]
-            title = f"задача «{item.task.title}»"
-        due = timezone.localtime(item.deadline).strftime("%d.%m.%Y %H:%M")
-        for student in item.group.students.filter(is_active=True):
-            remaining = [task for task in tasks if not UserProgress.objects.filter(user=student, task=task, completed=True).exists()]
-            if not remaining:
-                continue
-            queue_user_email(
-                student,
-                f"Дедлайн в группе «{item.group.name}»",
-                f"Здравствуйте!\n\nНапоминаем: {title} в группе «{item.group.name}» нужно завершить до {due}.\n"
-                f"Осталось задач: {len(remaining)}.\n\nОткройте сайт, чтобы продолжить.",
-            )
-        item.reminder_sent = True
-        item.save(update_fields=["reminder_sent"])

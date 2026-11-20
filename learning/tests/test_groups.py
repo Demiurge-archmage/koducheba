@@ -89,3 +89,47 @@ class GroupInvitationWorkflowTests(TestCase):
         self.client.post(reverse("notifications"), {"action": "mark_all_read"})
         notification.refresh_from_db()
         self.assertTrue(notification.is_read)
+
+
+class StudentSearchTests(TestCase):
+    """Поиск учеников для приглашения в группу: ранжирование и исключения на уровне БД."""
+
+    def setUp(self):
+        self.teacher = User.objects.create_user(username="search_teacher", password="safe-password-123", full_name="Search Teacher", is_teacher=True)
+        self.group = StudyGroup.objects.create(name="Search Group", teacher=self.teacher)
+        self.ivan = User.objects.create_user(username="ivan@example.com", password="x", full_name="иван петров")
+        self.ivanova = User.objects.create_user(username="ivanova@example.com", password="x", full_name="мария иванова")
+        self.petr = User.objects.create_user(username="petr@example.com", password="x", full_name="пётр сидоров")
+        self.other_teacher = User.objects.create_user(username="search_other_t", password="x", full_name="Other Teacher", is_teacher=True)
+
+    def search(self, query):
+        from learning.services.students import search_students_for_group
+
+        return search_students_for_group(self.group, query)
+
+    def test_exact_match_ranks_first_and_members_are_excluded(self):
+        self.group.students.add(self.ivanova)
+        results = self.search("ivan@example.com")
+        self.assertEqual([user.pk for user in results], [self.ivan.pk])
+
+    def test_prefix_match_on_full_name(self):
+        results = self.search("Иван")
+        self.assertEqual(results[0].pk, self.ivan.pk)
+        self.assertIn(self.ivanova.pk, [user.pk for user in results])
+
+    def test_query_by_numeric_id(self):
+        results = self.search(str(self.petr.pk))
+        self.assertEqual([user.pk for user in results], [self.petr.pk])
+
+    def test_pending_invitees_and_teachers_are_excluded(self):
+        from learning.models import GroupInvitation
+
+        GroupInvitation.objects.create(group=self.group, student=self.petr, invited_by=self.teacher)
+        results = self.search("petr")
+        self.assertNotIn(self.petr.pk, [user.pk for user in results])
+        results = self.search("teacher")
+        self.assertEqual(list(results), [])
+
+    def test_multi_word_query_matches_all_parts(self):
+        results = self.search("Иванов Мария")
+        self.assertEqual([user.pk for user in results], [self.ivanova.pk])

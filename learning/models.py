@@ -349,6 +349,16 @@ class AssignmentDeadline(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["deadline", "reminder_sent"], name="deadline_due_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(module__isnull=False, task__isnull=True)
+                    | models.Q(module__isnull=True, task__isnull=False)
+                ),
+                name="deadline_exactly_one_target",
+                violation_error_message="Дедлайн должен относиться либо к модулю, либо к задаче.",
+            ),
+        ]
 
     def __str__(self):
         target = self.module or self.task

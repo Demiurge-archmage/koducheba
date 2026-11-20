@@ -88,6 +88,7 @@ class TeacherToolsTests(TestCase):
         from datetime import timedelta
         from django.utils import timezone
         from learning.models import AssignmentDeadline
+        from learning.tasks import send_deadline_reminders
 
         self.client.force_login(self.teacher)
         deadline = timezone.localtime(timezone.now() + timedelta(hours=12)).strftime("%d.%m.%Y %H:%M")
@@ -103,10 +104,31 @@ class TeacherToolsTests(TestCase):
         self.client.force_login(self.student)
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 200)
+        # Напоминания отправляет Celery beat, а не открытие дашборда.
+        self.assertEqual(len(mail.outbox), 0)
+        send_deadline_reminders()
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("Дедлайн", mail.outbox[0].subject)
         saved.refresh_from_db()
         self.assertTrue(saved.reminder_sent)
+        # Повторный проход не дублирует письма.
+        send_deadline_reminders()
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_assignment_deadline_requires_exactly_one_target(self):
+        from datetime import timedelta
+        from django.db import IntegrityError, transaction
+        from django.utils import timezone
+        from learning.models import AssignmentDeadline
+
+        due = timezone.now() + timedelta(days=1)
+        # IntegrityError обрывает транзакцию теста: каждый случай — в своём savepoint.
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            AssignmentDeadline.objects.create(group=self.group, deadline=due)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            AssignmentDeadline.objects.create(group=self.group, module=self.module, task=self.task, deadline=due)
+        with transaction.atomic():
+            AssignmentDeadline.objects.create(group=self.group, module=self.module, deadline=due)
 
     def test_new_assignment_notifies_students_on_site_and_by_email(self):
         other_module = Module.objects.create(title="New module", created_by=self.teacher)

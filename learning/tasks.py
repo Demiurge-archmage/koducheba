@@ -5,13 +5,18 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Submission, TestCase, UserProgress
+from .emails import queue_user_email
+from .models import AssignmentDeadline, Submission, TestCase, UserProgress
 from .services import execute_in_runner, RunnerError
+from .services.assignments import group_tasks
 
 # Сабмишен, который дольше этого времени находится в очереди или выполняется,
 # считается зависшим: runner не дождётся его завершения никогда. Лимит больше
 # суммарного таймаута проверки (компиляция + тесты), чтобы не прерывать живые.
 STALE_SUBMISSION_MINUTES = 10
+
+# Напоминание об очередности: письмо уходит, когда до дедлайна остаётся не больше окна.
+DEADLINE_REMINDER_WINDOW = timedelta(hours=24)
 
 
 def get_test_definitions(task):
@@ -43,23 +48,26 @@ def get_test_definitions(task):
 
 @shared_task(bind=True, name="learning.tasks.execute_submission", max_retries=1, default_retry_delay=3)
 def execute_submission(self, submission_id):
-    submission = Submission.objects.select_related("task", "user").get(pk=submission_id)
-    if submission.status in (Submission.STATUS_COMPLETED, Submission.STATUS_FAILED):
-        return submission.status
+    # Атомарный захват: только один воркер переводит отправку в RUNNING.
+    # Повторная доставка (retry, дубль из очереди) уже ничего не выполняет.
+    claimed = Submission.objects.filter(
+        pk=submission_id,
+        status__in=(Submission.STATUS_QUEUED, Submission.STATUS_RUNNING),
+    ).update(status=Submission.STATUS_RUNNING, started_at=timezone.now(), error_message="")
+    if not claimed:
+        return Submission.objects.filter(pk=submission_id).values_list("status", flat=True).first()
 
-    submission.status = Submission.STATUS_RUNNING
-    submission.started_at = timezone.now()
-    submission.error_message = ""
-    submission.save(update_fields=["status", "started_at", "error_message"])
+    submission = Submission.objects.select_related("task", "user").get(pk=submission_id)
 
     task = submission.task
     tests = get_test_definitions(task)
     if not tests:
-        submission.status = Submission.STATUS_FAILED
-        submission.error_message = "Для задачи не настроены тесты. Попросите преподавателя добавить их."
-        submission.finished_at = timezone.now()
-        submission.save(update_fields=["status", "error_message", "finished_at"])
-        return submission.status
+        Submission.objects.filter(pk=submission_id, status=Submission.STATUS_RUNNING).update(
+            status=Submission.STATUS_FAILED,
+            error_message="Для задачи не настроены тесты. Попросите преподавателя добавить их.",
+            finished_at=timezone.now(),
+        )
+        return Submission.STATUS_FAILED
 
     payload = {
         "code": submission.code,
@@ -77,16 +85,18 @@ def execute_submission(self, submission_id):
         if len(raw_results) != len(tests):
             raise RunnerError("Исполнитель вернул неверное количество результатов.")
     except RunnerError as exc:
-        submission.status = Submission.STATUS_FAILED
-        submission.error_message = str(exc)[:300]
-        submission.finished_at = timezone.now()
-        submission.save(update_fields=["status", "error_message", "finished_at"])
-        return submission.status
+        Submission.objects.filter(pk=submission_id, status=Submission.STATUS_RUNNING).update(
+            status=Submission.STATUS_FAILED,
+            error_message=str(exc)[:300],
+            finished_at=timezone.now(),
+        )
+        return Submission.STATUS_FAILED
     except Exception:
-        submission.status = Submission.STATUS_FAILED
-        submission.error_message = "Не удалось обработать решение. Попробуйте ещё раз."
-        submission.finished_at = timezone.now()
-        submission.save(update_fields=["status", "error_message", "finished_at"])
+        Submission.objects.filter(pk=submission_id, status=Submission.STATUS_RUNNING).update(
+            status=Submission.STATUS_FAILED,
+            error_message="Не удалось обработать решение. Попробуйте ещё раз.",
+            finished_at=timezone.now(),
+        )
         raise
 
     score = 0
@@ -106,12 +116,16 @@ def execute_submission(self, submission_id):
         student_results.append(item)
 
     with transaction.atomic():
-        submission.status = Submission.STATUS_COMPLETED
-        submission.results = student_results
-        submission.score = score
-        submission.max_score = max_score
-        submission.finished_at = timezone.now()
-        submission.save(update_fields=["status", "results", "score", "max_score", "finished_at"])
+        # Если beat успел сбросить зависшую отправку, чужой итог не перезаписываем.
+        finalized = Submission.objects.filter(pk=submission_id, status=Submission.STATUS_RUNNING).update(
+            status=Submission.STATUS_COMPLETED,
+            results=student_results,
+            score=score,
+            max_score=max_score,
+            finished_at=timezone.now(),
+        )
+        if not finalized:
+            return Submission.objects.filter(pk=submission_id).values_list("status", flat=True).first()
 
         progress, _ = UserProgress.objects.get_or_create(user=submission.user, task=task)
         was_completed = progress.completed
@@ -122,7 +136,7 @@ def execute_submission(self, submission_id):
         elif not all_passed:
             progress.completed_at = None
         progress.save(update_fields=["code_solution", "completed", "completed_at"])
-    return submission.status
+    return Submission.STATUS_COMPLETED
 
 
 @shared_task(name="learning.tasks.fail_stale_submissions")
@@ -145,3 +159,36 @@ def fail_stale_submissions():
         submission.save(update_fields=["status", "error_message", "finished_at"])
         updated += 1
     return updated
+
+
+@shared_task(name="learning.tasks.send_deadline_reminders")
+def send_deadline_reminders():
+    """Напоминает ученикам о дедлайнах в пределах суток.
+
+    Запускается beat (см. CELERY_BEAT_SCHEDULE); письма уходят через очередь
+    отправки писем, поэтому проход по дедлайнам не блокирует запросы сайта.
+    """
+    now = timezone.now()
+    soon = AssignmentDeadline.objects.filter(
+        deadline__gt=now, deadline__lte=now + DEADLINE_REMINDER_WINDOW, reminder_sent=False,
+    ).select_related("group", "module", "task")
+    for item in soon:
+        if item.module_id:
+            tasks = list(group_tasks(item.group).filter(module=item.module))
+            title = f"модуль «{item.module.title}»"
+        else:
+            tasks = [item.task]
+            title = f"задача «{item.task.title}»"
+        due = timezone.localtime(item.deadline).strftime("%d.%m.%Y %H:%M")
+        for student in item.group.students.filter(is_active=True):
+            remaining = [task for task in tasks if not UserProgress.objects.filter(user=student, task=task, completed=True).exists()]
+            if not remaining:
+                continue
+            queue_user_email(
+                student,
+                f"Дедлайн в группе «{item.group.name}»",
+                f"Здравствуйте!\n\nНапоминаем: {title} в группе «{item.group.name}» нужно завершить до {due}.\n"
+                f"Осталось задач: {len(remaining)}.\n\nОткройте сайт, чтобы продолжить.",
+            )
+        item.reminder_sent = True
+        item.save(update_fields=["reminder_sent"])

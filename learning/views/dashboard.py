@@ -1,7 +1,5 @@
 """Панель управления, просмотр модуля и лента уведомлений."""
 
-import logging
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
@@ -15,23 +13,21 @@ from ..models import (
     UserProgress,
 )
 from ..selectors import student_stats, visible_modules_for_user, visible_tasks_for_user
-from ..services.assignments import send_deadline_reminders
-
-logger = logging.getLogger(__name__)
 
 
 @login_required
 def dashboard(request):
-    # Ленивая рассылка напоминаний о дедлайнах (планировщика в проекте нет).
-    try:
-        send_deadline_reminders()
-    except Exception:
-        logger.exception("Не удалось отправить напоминания о дедлайнах")
-
     if request.user.is_superuser:
         modules = Module.objects.all().select_related("created_by").annotate(total_tasks=Count("tasks", distinct=True)).order_by("order", "id")
+        completed_by_module = dict(
+            UserProgress.objects.filter(user=request.user, completed=True)
+            .exclude(task__test_cases=[])
+            .values("task__module_id")
+            .annotate(done=Count("id"))
+            .values_list("task__module_id", "done")
+        )
         for module in modules:
-            completed = UserProgress.objects.filter(user=request.user, task__module=module, completed=True).exclude(task__test_cases=[]).count()
+            completed = completed_by_module.get(module.pk, 0)
             module.progress = {"completed": completed, "total": module.total_tasks, "percent": completed / module.total_tasks * 100 if module.total_tasks else 0}
         return render(request, "dashboard.html", {"modules": modules, "is_student_view": False})
 
