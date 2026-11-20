@@ -27,17 +27,15 @@ def visible_tasks_for_user(user):
     if user.is_teacher or user.is_teacher_coordinator:
         return queryset.filter(module__created_by=user)
     groups = StudyGroup.objects.filter(students=user)
-    return queryset.filter(
-        Q(groups__in=groups)
-        | (Q(groups__isnull=True) & Q(module__groups__in=groups))
-    ).distinct()
+    return queryset.filter(Q(groups__in=groups) | (Q(groups__isnull=True) & Q(module__groups__in=groups))).distinct()
 
 
 def student_stats(user):
     """Статистика ученика: стрик активных дней, задач за 12 недель, всего решено."""
     solved_dates = set(
-        UserProgress.objects.filter(user=user, completed=True, completed_at__isnull=False)
-        .values_list("completed_at__date", flat=True)
+        UserProgress.objects.filter(user=user, completed=True, completed_at__isnull=False).values_list(
+            "completed_at__date", flat=True
+        )
     )
     today = timezone.localdate()
     streak = 0
@@ -51,4 +49,9 @@ def student_stats(user):
         if 0 <= days_ago < 84:
             week_counts[11 - days_ago // 7] += 1
     solved_total = UserProgress.objects.filter(user=user, completed=True).count()
-    return {"streak": streak, "week_counts": week_counts, "solved_total": solved_total, "max_week": max(week_counts) or 1}
+    return {
+        "streak": streak,
+        "week_counts": week_counts,
+        "solved_total": solved_total,
+        "max_week": max(week_counts) or 1,
+    }

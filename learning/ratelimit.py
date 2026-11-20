@@ -21,8 +21,11 @@ def client_ip(request):
     return request.META.get("REMOTE_ADDR", "unknown")
 
 
-def rate_limit(key_prefix, limit, window_seconds, message="Слишком много попыток. Подождите несколько минут и попробуйте снова."):
+def rate_limit(
+    key_prefix, limit, window_seconds, message="Слишком много попыток. Подождите несколько минут и попробуйте снова."
+):
     """Ограничивает число POST-запросов с одного IP: limit раз за window_seconds."""
+
     def decorator(view):
         @functools.wraps(view)
         def wrapper(request, *args, **kwargs):
@@ -31,12 +34,17 @@ def rate_limit(key_prefix, limit, window_seconds, message="Слишком мно
             cache_key = f"rl:{key_prefix}:{client_ip(request)}"
             count = cache.get(cache_key, 0)
             if count >= limit:
-                wants_json = "application/json" in request.headers.get("Accept", "") or request.content_type == "application/json"
+                wants_json = (
+                    "application/json" in request.headers.get("Accept", "")
+                    or request.content_type == "application/json"
+                )
                 if wants_json:
                     return JsonResponse({"error": message}, status=429)
                 messages.error(request, message)
                 return redirect(request.path)
             cache.set(cache_key, count + 1, window_seconds)
             return view(request, *args, **kwargs)
+
         return wrapper
+
     return decorator

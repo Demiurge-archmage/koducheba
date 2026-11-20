@@ -1,14 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Подтверждение входа{% endblock %}
 {% block content %}
-<section class="card narrow">
+  <section class="card narrow">
     <p class="eyebrow">Проверка безопасности</p>
     <h1>{{ verification_title|default:'Подтвердите вход' }}</h1>
     <p class="muted">Мы отправили шестизначный код на вашу электронную почту. Код действует 10 минут.</p>
     <form method="post">
-        {% csrf_token %}
-        <div class="field"><label for="code">Код из письма</label><input type="text" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" required></div>
-        <div class="actions"><button class="button" type="submit">Подтвердить и войти</button><a class="button secondary" href="{% url 'login' %}">Отмена</a></div>
+      {% csrf_token %}
+      <div class="field">
+        <label for="code">Код из письма</label><input type="text"
+                                                      id="code"
+                                                      name="code"
+                                                      inputmode="numeric"
+                                                      pattern="[0-9]{6}"
+                                                      minlength="6"
+                                                      maxlength="6"
+                                                      autocomplete="one-time-code"
+                                                      required>
+      </div>
+      <div class="actions"><button class="button"
+                                   type="submit">Подтвердить и войти</button><a class="button secondary"
+                                                                                href="{% url 'login' %}">Отмена</a></div>
     </form>
-</section>
+  </section>
 {% endblock %}

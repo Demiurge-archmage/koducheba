@@ -26,6 +26,7 @@
          "runtime_error": bool}     # только при сбое выполнения/компиляции
     ]}
 """
+
 import re
 
 SUPPORTED_LANGUAGES = ("python", "javascript", "csharp", "java", "cpp", "rust")

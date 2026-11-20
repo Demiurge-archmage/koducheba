@@ -8,6 +8,7 @@ run_program/run_function (выполнить один тест). Контрак�
 Шаблоны проверяющих обвязок лежат в ``languages/templates/`` — это ресурсы,
 а не большие строки в коде.
 """
+
 import base64
 import json
 import os
@@ -64,6 +65,7 @@ def run_process(command, input_data="", cwd=None, env=None, timeout=TEST_TIMEOUT
     except subprocess.TimeoutExpired:
         try:
             import signal
+
             os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             proc.kill()

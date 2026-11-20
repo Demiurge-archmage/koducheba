@@ -1,7 +1,7 @@
 {% load static notification_tags %}
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
-<head>
+  <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
@@ -9,62 +9,72 @@
     {{ theme_bootstrap_script }}
     {% block head %}{% endblock %}
     <link rel="stylesheet" href="{% static 'learning/css/base.css' %}">
-</head>
-<body data-theme="{{ theme_resolved }}">
-<header class="site-header">
-    <nav class="nav" aria-label="Основная навигация">
+  </head>
+  <body data-theme="{{ theme_resolved }}">
+    <header class="site-header">
+      <nav class="nav" aria-label="Основная навигация">
         <a class="brand" href="{% url 'index' %}">КодУчёба</a>
         <div class="nav-links">
-            {% if user.is_authenticated %}
-                {% unread_notification_count as unread_count %}
-                <details class="account-menu" data-account-menu>
-                    <summary class="account-trigger" aria-label="Открыть меню пользователя">
-                        <span class="account-avatar" aria-hidden="true">👤</span>
-                        <span class="account-name">{{ user.full_name|default:user.username }}</span>
-                        <span class="account-chevron" aria-hidden="true">▾</span>
-                    </summary>
-                    <div class="account-dropdown">
-                        <a href="{% url 'profile_settings' %}"><span class="menu-icon" aria-hidden="true">⚙️</span><span>Настройки аккаунта</span></a>
-                        <a href="{% url 'notifications' %}"><span class="menu-icon" aria-hidden="true">🔔</span><span>Уведомления</span>{% if unread_count %}<span class="menu-badge">{{ unread_count }}</span>{% endif %}</a>
-                        <div class="menu-divider"></div>
-                        {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'create_module' %}"><span class="menu-icon" aria-hidden="true">＋</span>Создать модуль</a>{% endif %}
-                        <a href="{% url 'dashboard' %}"><span class="menu-icon" aria-hidden="true">📚</span>Модули</a>
-                        {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'study_groups' %}"><span class="menu-icon" aria-hidden="true">👥</span>Мои группы</a>{% endif %}
-                        {% if user.is_superuser or user.is_teacher_coordinator %}<a href="{% url 'coordinator_panel' %}"><span class="menu-icon" aria-hidden="true">⚙️</span>Управление пользователями</a>{% endif %}
-                        <div class="menu-divider"></div>
-                        <form class="logout-form" method="post" action="{% url 'logout' %}" onsubmit="return confirm('Вы действительно хотите выйти из аккаунта?');">
-                            {% csrf_token %}
-                            <button class="logout-button" type="submit"><span class="menu-icon" aria-hidden="true">↪</span>Выйти из аккаунта</button>
-                        </form>
-                    </div>
-                </details>
-            {% else %}
-                <a href="{% url 'login' %}">Войти</a>
-                <a href="{% url 'register' %}">Регистрация</a>
-            {% endif %}
+          {% if user.is_authenticated %}
+            {% unread_notification_count as unread_count %}
+            <details class="account-menu" data-account-menu>
+              <summary class="account-trigger" aria-label="Открыть меню пользователя">
+                <span class="account-avatar" aria-hidden="true">👤</span>
+                <span class="account-name">{{ user.full_name|default:user.username }}</span>
+                <span class="account-chevron" aria-hidden="true">▾</span>
+              </summary>
+              <div class="account-dropdown">
+                <a href="{% url 'profile_settings' %}"><span class="menu-icon" aria-hidden="true">⚙️</span><span>Настройки аккаунта</span></a>
+                <a href="{% url 'notifications' %}"><span class="menu-icon" aria-hidden="true">🔔</span><span>Уведомления</span>{% if unread_count %}<span class="menu-badge">{{ unread_count }}</span>{% endif %}</a>
+                <div class="menu-divider"></div>
+                {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'create_module' %}"><span class="menu-icon" aria-hidden="true">＋</span>Создать модуль</a>{% endif %}
+                <a href="{% url 'dashboard' %}"><span class="menu-icon" aria-hidden="true">📚</span>Модули</a>
+                {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<a href="{% url 'study_groups' %}"><span class="menu-icon" aria-hidden="true">👥</span>Мои группы</a>{% endif %}
+                {% if user.is_superuser or user.is_teacher_coordinator %}<a href="{% url 'coordinator_panel' %}"><span class="menu-icon" aria-hidden="true">⚙️</span>Управление пользователями</a>{% endif %}
+                <div class="menu-divider"></div>
+                <form class="logout-form"
+                      method="post"
+                      action="{% url 'logout' %}"
+                      onsubmit="return confirm('Вы действительно хотите выйти из аккаунта?');">
+                  {% csrf_token %}
+                  <button class="logout-button" type="submit"><span class="menu-icon" aria-hidden="true">↪</span>Выйти из аккаунта</button>
+                </form>
+              </div>
+            </details>
+          {% else %}
+            <a href="{% url 'login' %}">Войти</a>
+            <a href="{% url 'register' %}">Регистрация</a>
+          {% endif %}
         </div>
-    </nav>
-</header>
-<main class="container">
-    {% if messages %}
+      </nav>
+    </header>
+    <main class="container">
+      {% if messages %}
         <div class="messages" aria-live="polite">
-            {% for message in messages %}
-                <div class="message {{ message.tags }}">{{ message }}</div>
-            {% endfor %}
+          {% for message in messages %}
+            <div class="message {{ message.tags }}">{{ message }}</div>
+          {% endfor %}
         </div>
-    {% endif %}
-    {% block content %}{% endblock %}
-</main>
-<footer class="site-footer">Учитесь писать код шаг за шагом.</footer>
-<form method="post" action="{% url 'set_theme' %}" class="theme-form theme-fab-form">
-    {% csrf_token %}
-    <input type="hidden" name="mode" value="{{ theme_next_mode }}">
-    <button type="submit" class="theme-fab" aria-label="Переключить оформление: сейчас {{ theme_mode_label|lower }}. Доступные варианты: светлое и тёмное." title="Сменить оформление">
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer">
+      Учитесь писать код шаг за шагом.
+    </footer>
+    <form method="post"
+          action="{% url 'set_theme' %}"
+          class="theme-form theme-fab-form">
+      {% csrf_token %}
+      <input type="hidden" name="mode" value="{{ theme_next_mode }}">
+      <button type="submit"
+              class="theme-fab"
+              aria-label="Переключить оформление: сейчас {{ theme_mode_label|lower }}. Доступные варианты: светлое и тёмное."
+              title="Сменить оформление">
         <span class="theme-fab-icon" aria-hidden="true">{{ theme_icon }}</span>
-    </button>
-</form>
-<script src="{% static 'learning/js/core.js' %}"></script>
-<script src="{% static 'learning/js/theme.js' %}"></script>
-{% block scripts %}{% endblock %}
-</body>
+      </button>
+    </form>
+    <script src="{% static 'learning/js/core.js' %}"></script>
+    <script src="{% static 'learning/js/theme.js' %}"></script>
+    {% block scripts %}{% endblock %}
+  </body>
 </html>

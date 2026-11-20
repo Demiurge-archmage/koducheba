@@ -12,9 +12,12 @@ from ..models import AssignmentDeadline, SiteNotification, Task
 
 def group_tasks(group):
     """Задачи, доступные группе: назначенные напрямую или через назначенный модуль."""
-    return Task.objects.filter(
-        Q(groups=group) | (Q(groups__isnull=True) & Q(module__groups=group))
-    ).distinct().select_related("module").order_by("module__order", "order", "id")
+    return (
+        Task.objects.filter(Q(groups=group) | (Q(groups__isnull=True) & Q(module__groups=group)))
+        .distinct()
+        .select_related("module")
+        .order_by("module__order", "order", "id")
+    )
 
 
 def group_deadline_maps(group):
@@ -45,9 +48,13 @@ def save_assignment_deadlines(request, group, kind, assigned_ids, raw_deadlines)
                 continue
             deadline = timezone.make_aware(parsed, timezone.get_current_timezone())
             if deadline <= timezone.now():
-                messages.warning(request, "Дедлайн должен быть в будущем — значение для одного из назначений не сохранено.")
+                messages.warning(
+                    request, "Дедлайн должен быть в будущем — значение для одного из назначений не сохранено."
+                )
                 break
-            AssignmentDeadline.objects.update_or_create(defaults={"deadline": deadline, "reminder_sent": False}, **lookup)
+            AssignmentDeadline.objects.update_or_create(
+                defaults={"deadline": deadline, "reminder_sent": False}, **lookup
+            )
             break
         else:
             messages.warning(request, f"Дедлайн «{raw}» не распознан — используйте формат ДД.ММ.ГГГГ ЧЧ:ММ.")
@@ -64,18 +71,20 @@ def notify_new_assignments(group, assigned_modules, assigned_tasks, actor):
         return
     students = list(group.students.filter(is_active=True))
     subject = f"Новые материалы в группе «{group.name}»"
-    SiteNotification.objects.bulk_create([
-        SiteNotification(
-            recipient=student,
-            actor=actor,
-            group=group,
-            task=obj if isinstance(obj, Task) else None,
-            notification_type=SiteNotification.TYPE_ASSIGNMENT,
-            message=f"Преподаватель {actor.full_name or actor.username} назначил {kind} «{title}» в группе «{group.name}».",
-        )
-        for kind, title, obj in targets
-        for student in students
-    ])
+    SiteNotification.objects.bulk_create(
+        [
+            SiteNotification(
+                recipient=student,
+                actor=actor,
+                group=group,
+                task=obj if isinstance(obj, Task) else None,
+                notification_type=SiteNotification.TYPE_ASSIGNMENT,
+                message=f"Преподаватель {actor.full_name or actor.username} назначил {kind} «{title}» в группе «{group.name}».",
+            )
+            for kind, title, obj in targets
+            for student in students
+        ]
+    )
     listing = "\n".join(f"- {kind} «{title}»" for kind, title, _ in targets)
     body = (
         f"Здравствуйте!\n\nПреподаватель {actor.full_name or actor.username} назначил новые материалы "

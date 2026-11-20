@@ -1,4 +1,5 @@
 """Адаптер Rust: компиляция rustc, функции оборачиваются самодостаточным JSON-рантаймом."""
+
 import json
 import re
 from pathlib import Path
@@ -55,14 +56,13 @@ class RustAdapter(LanguageAdapter):
                 raise RuntimeError("Для Rust в режиме функции args должен быть JSON-массив.")
             types = [rust_type(arg) for arg in sample_args]
             call_args = ", ".join(rust_conv(f"arg_at(&args, {i})", typ) for i, typ in enumerate(types))
-            main_part = (load_template("rust_runner_main.rs")
-                         .replace("__FUNCTION_NAME__", function_name)
-                         .replace("__CALL_ARGS__", call_args))
+            main_part = (
+                load_template("rust_runner_main.rs")
+                .replace("__FUNCTION_NAME__", function_name)
+                .replace("__CALL_ARGS__", call_args)
+            )
             source = (
-                load_template("rust_json_runtime.rs")
-                + "\n// ----- код ученика -----\n"
-                + payload["code"]
-                + main_part
+                load_template("rust_json_runtime.rs") + "\n// ----- код ученика -----\n" + payload["code"] + main_part
             )
         source_path = root / "solution.rs"
         binary = root / "solution"

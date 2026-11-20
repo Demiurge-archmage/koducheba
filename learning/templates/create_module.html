@@ -1,50 +1,40 @@
 {% extends "base.html" %}
-
 {% block title %}Создать модуль — КодУчёба{% endblock %}
-
 {% block content %}
-<div class="narrow">
+  <div class="narrow">
     <a href="{% url 'dashboard' %}" class="muted back-link">← Вернуться к модулям</a>
-
     <section class="card hero-card page-hero">
-        <div class="eyebrow">Конструктор курса</div>
-        <h1 class="page-title-sm">Создание модуля</h1>
-        <p class="muted mb-0">Создайте тематический раздел, а затем добавьте в него практические задачи.</p>
+      <div class="eyebrow">Конструктор курса</div>
+      <h1 class="page-title-sm">Создание модуля</h1>
+      <p class="muted mb-0">Создайте тематический раздел, а затем добавьте в него практические задачи.</p>
     </section>
-
     <section class="card">
-        <form method="post">
-            {% csrf_token %}
-            <div class="field">
-                <label for="title">Название модуля <span class="required-mark">*</span></label>
-                <input
-                    id="title"
-                    type="text"
-                    name="title"
-                    maxlength="200"
-                    placeholder="Пример названия: Переменные"
-                    autocomplete="off"
-                    required
-                >
-                <p class="note">Выберите короткое и понятное название темы.</p>
-            </div>
-
-            <div class="field">
-                <label for="description">Описание модуля</label>
-                <textarea
-                    id="description"
+      <form method="post">
+        {% csrf_token %}
+        <div class="field">
+          <label for="title">Название модуля <span class="required-mark">*</span></label>
+          <input id="title"
+                 type="text"
+                 name="title"
+                 maxlength="200"
+                 placeholder="Пример названия: Переменные"
+                 autocomplete="off"
+                 required>
+          <p class="note">Выберите короткое и понятное название темы.</p>
+        </div>
+        <div class="field">
+          <label for="description">Описание модуля</label>
+          <textarea id="description"
                     name="description"
                     rows="5"
-                    placeholder="Например: Изучим переменные, типы данных и научимся хранить значения в Python."
-                ></textarea>
-                <p class="note">Расскажите, чему ученики научатся в этом модуле.</p>
-            </div>
-
-            <div class="actions">
-                <button class="button" type="submit">Создать модуль <span aria-hidden="true">→</span></button>
-                <a class="button secondary" href="{% url 'dashboard' %}">Отмена</a>
-            </div>
-        </form>
+                    placeholder="Например: Изучим переменные, типы данных и научимся хранить значения в Python."></textarea>
+          <p class="note">Расскажите, чему ученики научатся в этом модуле.</p>
+        </div>
+        <div class="actions">
+          <button class="button" type="submit">Создать модуль <span aria-hidden="true">→</span></button>
+          <a class="button secondary" href="{% url 'dashboard' %}">Отмена</a>
+        </div>
+      </form>
     </section>
-</div>
+  </div>
 {% endblock %}

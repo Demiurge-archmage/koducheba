@@ -1,4 +1,5 @@
 """Адаптер C++: компиляция g++, функции оборачиваются main'ом с nlohmann/json."""
+
 import json
 from pathlib import Path
 
@@ -36,9 +37,11 @@ class CppAdapter(LanguageAdapter):
                 raise RuntimeError("Для C++ в режиме функции args должен быть JSON-массив.")
             types = [cpp_type(arg) for arg in sample_args]
             call_args = ", ".join(f"args.at({i}).get<{typ}>()" for i, typ in enumerate(types))
-            main_part = (load_template("cpp_runner_main.cpp")
-                         .replace("__FUNCTION_NAME__", function_name)
-                         .replace("__CALL_ARGS__", call_args))
+            main_part = (
+                load_template("cpp_runner_main.cpp")
+                .replace("__FUNCTION_NAME__", function_name)
+                .replace("__CALL_ARGS__", call_args)
+            )
             source = (
                 "#include <bits/stdc++.h>\n#include <nlohmann/json.hpp>\nusing nlohmann::json;\n"
                 + payload["code"]

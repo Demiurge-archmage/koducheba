@@ -7,8 +7,12 @@ from learning.models import GroupInvitation, Module, StudyGroup, Task, User, Use
 
 class CoordinatorPanelAndSettingsTests(TestCase):
     def setUp(self):
-        self.coordinator = User.objects.create_user(username="coord", password="safe-password-123", full_name="Coord", is_teacher_coordinator=True)
-        self.teacher = User.objects.create_user(username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.coordinator = User.objects.create_user(
+            username="coord", password="safe-password-123", full_name="Coord", is_teacher_coordinator=True
+        )
+        self.teacher = User.objects.create_user(
+            username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
         self.student = User.objects.create_user(username="student", password="safe-password-123", full_name="Student")
 
     def test_pagination_and_role_filter(self):
@@ -26,10 +30,15 @@ class CoordinatorPanelAndSettingsTests(TestCase):
 
     def test_invalid_login_keeps_entered_values(self):
         self.client.force_login(self.coordinator)
-        response = self.client.post(reverse("coordinator_panel"), {
-            "user_id": self.student.pk, "action": "update_name",
-            "full_name": "Новое Имя", "username": "не-почта",
-        })
+        response = self.client.post(
+            reverse("coordinator_panel"),
+            {
+                "user_id": self.student.pk,
+                "action": "update_name",
+                "full_name": "Новое Имя",
+                "username": "не-почта",
+            },
+        )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Новое Имя")
         self.student.refresh_from_db()
@@ -53,22 +62,33 @@ class CoordinatorPanelAndSettingsTests(TestCase):
         self.student.email = "student@example.com"
         self.student.save(update_fields=["email"])
         self.client.force_login(self.student)
-        response = self.client.post(reverse("profile_settings"), {
-            "action": "send_code", "username": "student@example.com",
-            "new_password": "brand-new-pass-1", "confirm_password": "другой-пароль",
-        })
+        response = self.client.post(
+            reverse("profile_settings"),
+            {
+                "action": "send_code",
+                "username": "student@example.com",
+                "new_password": "brand-new-pass-1",
+                "confirm_password": "другой-пароль",
+            },
+        )
         self.assertRedirects(response, reverse("profile_settings"))
         self.student.refresh_from_db()
         self.assertTrue(self.student.check_password("safe-password-123"))
 
     def test_revoke_other_devices_keeps_current(self):
         from datetime import timedelta
+
         from django.utils import timezone
+
         from learning.models import TrustedDevice
         from learning.views import _hash_secret
 
-        other = TrustedDevice.objects.create(user=self.student, token_hash="b" * 64, expires_at=timezone.now() + timedelta(days=30))
-        current = TrustedDevice.objects.create(user=self.student, token_hash=_hash_secret("raw-token"), expires_at=timezone.now() + timedelta(days=30))
+        other = TrustedDevice.objects.create(
+            user=self.student, token_hash="b" * 64, expires_at=timezone.now() + timedelta(days=30)
+        )
+        current = TrustedDevice.objects.create(
+            user=self.student, token_hash=_hash_secret("raw-token"), expires_at=timezone.now() + timedelta(days=30)
+        )
         self.client.force_login(self.student)
         self.client.cookies["trusted_device"] = "raw-token"
         response = self.client.post(reverse("profile_settings"), {"action": "revoke_other_devices"})
@@ -78,10 +98,14 @@ class CoordinatorPanelAndSettingsTests(TestCase):
 
     def test_profile_page_lists_trusted_devices(self):
         from datetime import timedelta
+
         from django.utils import timezone
+
         from learning.models import TrustedDevice
 
-        TrustedDevice.objects.create(user=self.student, token_hash="c" * 64, label="Браузер", expires_at=timezone.now() + timedelta(days=30))
+        TrustedDevice.objects.create(
+            user=self.student, token_hash="c" * 64, label="Браузер", expires_at=timezone.now() + timedelta(days=30)
+        )
         self.client.force_login(self.student)
         response = self.client.get(reverse("profile_settings"))
         self.assertContains(response, "Доверенные устройства")
@@ -92,8 +116,12 @@ class PrivacyAndLimitsTests(TestCase):
     """Страницы ошибок, согласие на ПДн, удаление аккаунта, настройка писем, квоты."""
 
     def setUp(self):
-        self.student = User.objects.create_user(username="st@example.com", password="safe-password-123", full_name="Student", email_verified=True)
-        self.teacher = User.objects.create_user(username="tch@example.com", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.student = User.objects.create_user(
+            username="st@example.com", password="safe-password-123", full_name="Student", email_verified=True
+        )
+        self.teacher = User.objects.create_user(
+            username="tch@example.com", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
 
     def test_custom_404_page(self):
         response = self.client.get("/definitely-not-a-page")
@@ -101,17 +129,26 @@ class PrivacyAndLimitsTests(TestCase):
         self.assertContains(response, "Страница не найдена", status_code=404)
 
     def test_registration_requires_personal_data_consent(self):
-        response = self.client.post(reverse("register"), {
-            "full_name": "New User", "email": "new@example.com",
-            "password": "unique-password-42",
-        })
+        response = self.client.post(
+            reverse("register"),
+            {
+                "full_name": "New User",
+                "email": "new@example.com",
+                "password": "unique-password-42",
+            },
+        )
         self.assertEqual(response.status_code, 302)
         self.assertFalse(User.objects.filter(username="new@example.com").exists())
 
-        response = self.client.post(reverse("register"), {
-            "full_name": "New User", "email": "new@example.com",
-            "password": "unique-password-42", "personal_data_consent": "on",
-        })
+        response = self.client.post(
+            reverse("register"),
+            {
+                "full_name": "New User",
+                "email": "new@example.com",
+                "password": "unique-password-42",
+                "personal_data_consent": "on",
+            },
+        )
         self.assertEqual(response.status_code, 302)
         user = User.objects.get(username="new@example.com")
         self.assertIsNotNone(user.personal_data_consent_at)
@@ -126,7 +163,9 @@ class PrivacyAndLimitsTests(TestCase):
         Module.objects.create(title="M", created_by=self.teacher)
         StudyGroup.objects.create(name="G", teacher=self.teacher)
         self.client.force_login(self.teacher)
-        response = self.client.post(reverse("profile_settings"), {"action": "delete_account", "password": "safe-password-123"})
+        response = self.client.post(
+            reverse("profile_settings"), {"action": "delete_account", "password": "safe-password-123"}
+        )
         self.assertEqual(response.status_code, 302)
         self.assertTrue(User.objects.filter(pk=self.teacher.pk).exists())
 
@@ -135,7 +174,9 @@ class PrivacyAndLimitsTests(TestCase):
         task = Task.objects.create(title="T", description="d", module=module)
         UserProgress.objects.create(user=self.student, task=task, code_solution="x")
         self.client.force_login(self.student)
-        response = self.client.post(reverse("profile_settings"), {"action": "delete_account", "password": "safe-password-123"})
+        response = self.client.post(
+            reverse("profile_settings"), {"action": "delete_account", "password": "safe-password-123"}
+        )
         self.assertEqual(response.status_code, 302)
         self.assertFalse(User.objects.filter(pk=self.student.pk).exists())
         self.assertEqual(UserProgress.objects.count(), 0)
@@ -151,7 +192,9 @@ class PrivacyAndLimitsTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
         self.client.force_login(self.student)
-        response = self.client.post(reverse("profile_settings"), {"action": "notification_settings", "email_notifications": "on"})
+        response = self.client.post(
+            reverse("profile_settings"), {"action": "notification_settings", "email_notifications": "on"}
+        )
         self.assertEqual(response.status_code, 302)
         self.student.refresh_from_db()
         self.assertTrue(self.student.email_notifications)
@@ -160,6 +203,7 @@ class PrivacyAndLimitsTests(TestCase):
 
     def test_module_quota_blocks_creation(self):
         from unittest.mock import patch as mock_patch
+
         self.client.force_login(self.teacher)
         with mock_patch("learning.views.tasks.MAX_MODULES_PER_TEACHER", 0):
             response = self.client.post(reverse("create_module"), {"title": "Too many"})
@@ -168,6 +212,7 @@ class PrivacyAndLimitsTests(TestCase):
 
     def test_task_quota_blocks_creation(self):
         from unittest.mock import patch as mock_patch
+
         module = Module.objects.create(title="M", created_by=self.teacher)
         self.client.force_login(self.teacher)
         with mock_patch("learning.views.tasks.MAX_TASKS_PER_MODULE", 0):
@@ -180,6 +225,7 @@ class PrivacyAndLimitsTests(TestCase):
 
     def test_group_quota_blocks_creation(self):
         from unittest.mock import patch as mock_patch
+
         self.client.force_login(self.teacher)
         with mock_patch("learning.views.groups.MAX_GROUPS_PER_TEACHER", 0):
             response = self.client.post(reverse("study_groups"), {"name": "New group"})

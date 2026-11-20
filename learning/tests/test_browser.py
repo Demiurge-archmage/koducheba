@@ -5,7 +5,8 @@ from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.urls import reverse
 
-from learning.models import Module, StudyGroup, Task, TestCase as TaskTestCase, User
+from learning.models import Module, StudyGroup, Task, User
+from learning.models import TestCase as TaskTestCase
 
 try:
     from playwright.sync_api import sync_playwright
@@ -68,13 +69,17 @@ class EditorLayoutBrowserTests(StaticLiveServerTestCase):
     def test_editor_sections_stay_stacked_at_desktop_and_mobile_widths(self):
         self.client.force_login(self.student)
         context = self.browser.new_context(viewport={"width": 1920, "height": 1080})
-        context.add_cookies([{
-            "name": settings.SESSION_COOKIE_NAME,
-            "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
-            "url": self.live_server_url,
-            "httpOnly": True,
-            "sameSite": "Lax",
-        }])
+        context.add_cookies(
+            [
+                {
+                    "name": settings.SESSION_COOKIE_NAME,
+                    "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                    "url": self.live_server_url,
+                    "httpOnly": True,
+                    "sameSite": "Lax",
+                }
+            ]
+        )
         page = context.new_page()
         page.goto(self.live_server_url + reverse("task_editor", args=[self.task.pk]), wait_until="networkidle")
 
@@ -110,13 +115,17 @@ class EditorLayoutBrowserTests(StaticLiveServerTestCase):
 
         self.client.force_login(self.student)
         context = self.browser.new_context(viewport={"width": 1366, "height": 768})
-        context.add_cookies([{
-            "name": settings.SESSION_COOKIE_NAME,
-            "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
-            "url": self.live_server_url,
-            "httpOnly": True,
-            "sameSite": "Lax",
-        }])
+        context.add_cookies(
+            [
+                {
+                    "name": settings.SESSION_COOKIE_NAME,
+                    "value": self.client.cookies[settings.SESSION_COOKIE_NAME].value,
+                    "url": self.live_server_url,
+                    "httpOnly": True,
+                    "sameSite": "Lax",
+                }
+            ]
+        )
         with patch("learning.views.tasks.execute_submission") as enqueue:
             enqueue.delay.side_effect = complete_immediately
             page = context.new_page()

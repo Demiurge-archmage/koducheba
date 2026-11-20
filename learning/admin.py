@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import User, Module, Task, UserProgress, StudyGroup, TestCase, Submission, QuizQuestion, QuizSubmission
+from .models import Module, QuizQuestion, QuizSubmission, StudyGroup, Submission, Task, TestCase, User, UserProgress
 
 
 @admin.register(User)
@@ -41,10 +41,7 @@ class CustomUserAdmin(UserAdmin):
         adjusted = []
         for title, options in fieldsets:
             options = dict(options)
-            options["fields"] = tuple(
-                field for field in options.get("fields", ())
-                if field != "is_teacher_coordinator"
-            )
+            options["fields"] = tuple(field for field in options.get("fields", ()) if field != "is_teacher_coordinator")
             adjusted.append((title, options))
         return adjusted
 
@@ -128,5 +125,3 @@ class SubmissionAdmin(admin.ModelAdmin):
 # Extend the existing task admin with the new structured tests.
 TaskAdmin.inlines = [TestCaseInline, QuizQuestionInline]
 TaskAdmin.list_display = ("title", "module", "execution_mode", "order")
-
-

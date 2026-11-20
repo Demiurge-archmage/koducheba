@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Некорректный запрос — КодУчёба{% endblock %}
 {% block content %}
-<section class="card narrow empty-state empty-state-lg">
+  <section class="card narrow empty-state empty-state-lg">
     <div class="empty-state-icon-lg" aria-hidden="true">⚠️</div>
     <h1>Некорректный запрос</h1>
     <p class="muted">Запрос не удалось обработать. Обновите страницу и попробуйте снова.</p>
     <div class="actions flex-center"><a class="button" href="{% url 'dashboard' %}">К модулям</a></div>
-</section>
+  </section>
 {% endblock %}

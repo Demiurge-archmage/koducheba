@@ -39,11 +39,14 @@ class ProcessTests(unittest.TestCase):
 class SubmissionExecutionTests(unittest.TestCase):
     def test_python_submission_is_written_without_compilation(self):
         with tempfile.TemporaryDirectory() as root:
-            compiled = execute.compile_submission({
-                "language": "python",
-                "execution_mode": "program",
-                "code": "print('ok')",
-            }, root)
+            compiled = execute.compile_submission(
+                {
+                    "language": "python",
+                    "execution_mode": "program",
+                    "code": "print('ok')",
+                },
+                root,
+            )
             self.assertEqual(compiled["kind"], "interpreted")
             self.assertEqual(Path(compiled["path"]).read_text(encoding="utf-8"), "print('ok')")
 
@@ -94,18 +97,22 @@ class LanguageAdapterMatrixTests(unittest.TestCase):
     def test_compile_error_is_reported_with_compiler_output(self):
         for language in COMPILED_LANGUAGES:
             with self.subTest(language=language), tempfile.TemporaryDirectory() as root:
-                with patch("runner.languages.base.run_process", return_value=(False, "boom", False)):
-                    with self.assertRaises(RuntimeError) as ctx:
-                        get_adapter(language).build(program_payload(language), root)
+                with (
+                    patch("runner.languages.base.run_process", return_value=(False, "boom", False)),
+                    self.assertRaises(RuntimeError) as ctx,
+                ):
+                    get_adapter(language).build(program_payload(language), root)
                 self.assertIn("Ошибка компиляции", str(ctx.exception))
                 self.assertIn("boom", str(ctx.exception))
 
     def test_compile_timeout_is_reported(self):
         for language in COMPILED_LANGUAGES:
             with self.subTest(language=language), tempfile.TemporaryDirectory() as root:
-                with patch("runner.languages.base.run_process", return_value=(False, "", True)):
-                    with self.assertRaises(RuntimeError) as ctx:
-                        get_adapter(language).build(program_payload(language), root)
+                with (
+                    patch("runner.languages.base.run_process", return_value=(False, "", True)),
+                    self.assertRaises(RuntimeError) as ctx,
+                ):
+                    get_adapter(language).build(program_payload(language), root)
                 self.assertIn("превысила лимит времени", str(ctx.exception))
 
     def test_program_run_success(self):

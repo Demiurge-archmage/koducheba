@@ -10,6 +10,7 @@ from ..constants import (
     DEFAULT_ALLOWED_LANGUAGES,
     EXECUTION_FUNCTION,
     EXECUTION_MODE_CHOICES,
+    EXECUTION_MODES,
     FEEDBACK_DETAILED,
     FEEDBACK_MODE_CHOICES,
     FEEDBACK_MODES,
@@ -25,10 +26,9 @@ from ..constants import (
     MIN_TEST_POINTS,
     RETURN_TYPE_CHOICES,
     RETURN_TYPES,
-    EXECUTION_MODES,
     SUPPORTED_LANGUAGES,
 )
-from ..models import QuizQuestion, Task, TestCase
+from ..models import QuizQuestion, TestCase
 
 
 def validate_execution_mode(value):
@@ -77,11 +77,7 @@ def clean_allowed_languages(values):
 
 def validate_allowed_languages(values):
     """Строгая проверка списка языков (для импорта JSON)."""
-    if (
-        not isinstance(values, list)
-        or not values
-        or any(lang not in SUPPORTED_LANGUAGES for lang in values)
-    ):
+    if not isinstance(values, list) or not values or any(lang not in SUPPORTED_LANGUAGES for lang in values):
         raise ValueError(
             "allowed_languages должен содержать один или несколько поддерживаемых языков: "
             + ", ".join(SUPPORTED_LANGUAGES)
@@ -103,7 +99,9 @@ def validate_test_cases(parsed, execution_mode, *, label="Тесты", allow_emp
         if not isinstance(case, dict) or "expected" not in case:
             raise ValueError(f"{prefix}: ожидается объект с полем expected.")
         if not isinstance(case["expected"], (str, int, float, bool, list, dict)) and case["expected"] is not None:
-            raise ValueError(f"{prefix}: expected должно быть JSON-значением (строка, число, список, объект, true/false или null).")
+            raise ValueError(
+                f"{prefix}: expected должно быть JSON-значением (строка, число, список, объект, true/false или null)."
+            )
         visibility = case.get("visibility", TestCase.VISIBILITY_PUBLIC)
         if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN):
             raise ValueError(f"{prefix}: visibility должен быть public или hidden.")
@@ -118,7 +116,9 @@ def validate_test_cases(parsed, execution_mode, *, label="Тесты", allow_emp
             input_data = case.get("input", "")
             if not isinstance(input_data, str):
                 raise ValueError(f"{prefix}: input должен быть строкой для stdin.")
-        tests.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
+        tests.append(
+            {"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points}
+        )
     return tests
 
 
@@ -130,7 +130,14 @@ def parse_task_tests(raw, execution_mode, expected_output):
             raise ValueError("Для режима функции укажите тесты в JSON.")
         if not (expected_output or "").strip():
             raise ValueError("Укажите ожидаемый вывод или JSON тестов.")
-        return [{"input_data": "", "expected_value": expected_output.strip(), "visibility": TestCase.VISIBILITY_PUBLIC, "points": 1}]
+        return [
+            {
+                "input_data": "",
+                "expected_value": expected_output.strip(),
+                "visibility": TestCase.VISIBILITY_PUBLIC,
+                "points": 1,
+            }
+        ]
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -140,15 +147,31 @@ def parse_task_tests(raw, execution_mode, expected_output):
 
 def save_task_tests(task, tests, execution_mode):
     task.cases.all().delete()
-    TestCase.objects.bulk_create([
-        TestCase(task=task, input_data=item["input_data"], expected_value=item["expected_value"], visibility=item["visibility"], points=item["points"], order=index)
-        for index, item in enumerate(tests)
-    ])
+    TestCase.objects.bulk_create(
+        [
+            TestCase(
+                task=task,
+                input_data=item["input_data"],
+                expected_value=item["expected_value"],
+                visibility=item["visibility"],
+                points=item["points"],
+                order=index,
+            )
+            for index, item in enumerate(tests)
+        ]
+    )
     # Keep a compatible JSON representation for existing exports and integrations.
     legacy = []
     for item in tests:
         key = "args" if execution_mode == EXECUTION_FUNCTION else "input"
-        legacy.append({key: item["input_data"], "expected": item["expected_value"], "visibility": item["visibility"], "points": item["points"]})
+        legacy.append(
+            {
+                key: item["input_data"],
+                "expected": item["expected_value"],
+                "visibility": item["visibility"],
+                "points": item["points"],
+            }
+        )
     task.test_cases = legacy
     task.save(update_fields=["test_cases"])
     task.user_progress.update(completed=False, completed_at=None)
@@ -171,14 +194,37 @@ def validate_quiz_questions(parsed, *, label="Тестовый бланк", allo
         correct_option = item.get("correct_option")
         points = item.get("points", MIN_TEST_POINTS)
         if not isinstance(text, str) or not text.strip() or len(text.strip()) > MAX_QUIZ_TEXT_LENGTH:
-            raise ValueError(f"{label}, вопрос №{index}: поле text должно быть непустой строкой до {MAX_QUIZ_TEXT_LENGTH} символов.")
-        if not isinstance(options, list) or not MIN_QUIZ_OPTIONS <= len(options) <= MAX_QUIZ_OPTIONS or not all(isinstance(opt, str) and opt.strip() for opt in options):
-            raise ValueError(f"{label}, вопрос №{index}: options должен быть списком из {MIN_QUIZ_OPTIONS}–{MAX_QUIZ_OPTIONS} непустых строк-вариантов.")
-        if not isinstance(correct_option, int) or isinstance(correct_option, bool) or not 0 <= correct_option < len(options):
-            raise ValueError(f"{label}, вопрос №{index}: correct_option — целое число от 0 до {len(options) - 1} (номер правильного варианта).")
+            raise ValueError(
+                f"{label}, вопрос №{index}: поле text должно быть непустой строкой до {MAX_QUIZ_TEXT_LENGTH} символов."
+            )
+        if (
+            not isinstance(options, list)
+            or not MIN_QUIZ_OPTIONS <= len(options) <= MAX_QUIZ_OPTIONS
+            or not all(isinstance(opt, str) and opt.strip() for opt in options)
+        ):
+            raise ValueError(
+                f"{label}, вопрос №{index}: options должен быть списком из {MIN_QUIZ_OPTIONS}–{MAX_QUIZ_OPTIONS} непустых строк-вариантов."
+            )
+        if (
+            not isinstance(correct_option, int)
+            or isinstance(correct_option, bool)
+            or not 0 <= correct_option < len(options)
+        ):
+            raise ValueError(
+                f"{label}, вопрос №{index}: correct_option — целое число от 0 до {len(options) - 1} (номер правильного варианта)."
+            )
         if not isinstance(points, int) or isinstance(points, bool) or not MIN_TEST_POINTS <= points <= MAX_TEST_POINTS:
-            raise ValueError(f"{label}, вопрос №{index}: points должен быть целым числом от {MIN_TEST_POINTS} до {MAX_TEST_POINTS}.")
-        questions.append({"text": text.strip(), "options": [opt.strip() for opt in options], "correct_option": correct_option, "points": points})
+            raise ValueError(
+                f"{label}, вопрос №{index}: points должен быть целым числом от {MIN_TEST_POINTS} до {MAX_TEST_POINTS}."
+            )
+        questions.append(
+            {
+                "text": text.strip(),
+                "options": [opt.strip() for opt in options],
+                "correct_option": correct_option,
+                "points": points,
+            }
+        )
     return questions
 
 
@@ -196,17 +242,19 @@ def parse_quiz_questions(raw):
 
 def save_quiz_questions(task, questions):
     task.quiz_questions.all().delete()
-    QuizQuestion.objects.bulk_create([
-        QuizQuestion(
-            task=task,
-            text=item["text"],
-            options=item["options"],
-            correct_option=item["correct_option"],
-            points=item["points"],
-            order=index,
-        )
-        for index, item in enumerate(questions)
-    ])
+    QuizQuestion.objects.bulk_create(
+        [
+            QuizQuestion(
+                task=task,
+                text=item["text"],
+                options=item["options"],
+                correct_option=item["correct_option"],
+                points=item["points"],
+                order=index,
+            )
+            for index, item in enumerate(questions)
+        ]
+    )
 
 
 def quiz_form_json(task):
@@ -252,7 +300,9 @@ def task_form_context(task=None, module=None, *, allowed_languages=None):
             "examples": task.examples if existing else "",
             "execution_mode": task.execution_mode if existing else "program",
             "function_name": task.function_name if existing else "",
-            "function_parameters": json.dumps(task.function_parameters if existing and task.function_parameters else [], ensure_ascii=False),
+            "function_parameters": json.dumps(
+                task.function_parameters if existing and task.function_parameters else [], ensure_ascii=False
+            ),
             "return_type": task.return_type if existing else "any",
             "feedback_mode": task.feedback_mode if existing else FEEDBACK_DETAILED,
             "expected_output": expected_output,
@@ -265,7 +315,9 @@ def task_form_context(task=None, module=None, *, allowed_languages=None):
         "allowed_languages": allowed_languages
         or (list(task.allowed_languages) if existing and task.allowed_languages else None)
         or DEFAULT_ALLOWED_LANGUAGES,
-        "function_parameters_json": json.dumps(task.function_parameters if existing and task.function_parameters else [], ensure_ascii=False),
+        "function_parameters_json": json.dumps(
+            task.function_parameters if existing and task.function_parameters else [], ensure_ascii=False
+        ),
         "language_choices": LANGUAGE_CHOICES,
         "execution_mode_choices": EXECUTION_MODE_CHOICES,
         "return_type_choices": RETURN_TYPE_CHOICES,

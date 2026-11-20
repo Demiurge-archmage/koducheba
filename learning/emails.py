@@ -38,7 +38,7 @@ def send_user_email_task(self, subject, body, recipient):
     try:
         send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [recipient], fail_silently=False)
     except Exception as exc:
-        raise self.retry(exc=exc)
+        raise self.retry(exc=exc) from exc
 
 
 def queue_user_email(user, subject, body):

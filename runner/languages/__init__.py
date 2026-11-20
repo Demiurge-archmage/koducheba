@@ -3,6 +3,7 @@
 Добавление языка = новый модуль-адаптер + строка в ADAPTERS ниже;
 оркестратор (execute.py) и HTTP-сервис (runner_service.py) менять не нужно.
 """
+
 from .cpp import CppAdapter
 from .csharp import CSharpAdapter
 from .java import JavaAdapter

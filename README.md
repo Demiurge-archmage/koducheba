@@ -194,3 +194,33 @@ RUN_BROWSER_TESTS=1 PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers python manage.
 
 Без `RUN_BROWSER_TESTS=1` браузерные проверки пропускаются. В CI обычные тесты,
 тесты runner и браузерная проверка раскладки редактора запускаются на Python 3.13.
+
+Линтинг и форматирование (запускаются в CI на каждый push):
+
+```bash
+pip install ruff djlint          # из requirements-dev.txt они не ставятся
+ruff check .                     # статический анализ Python
+ruff format --check .            # форматирование Python
+djlint learning/templates --profile=django --lint      # анализ шаблонов
+djlint learning/templates --profile=django --check     # формат шаблонов
+npx prettier --check "learning/static/learning/**/*.{js,css}"  # JS/CSS
+```
+
+Автоисправление: `ruff check . --fix`, `ruff format .`,
+`djlint learning/templates --profile=django --reformat`,
+`npx prettier --write "learning/static/learning/**/*.{js,css}"`.
+Конфигурация — в `pyproject.toml` (ruff, djlint) и `.prettierrc.json`.
+Осознанные исключения bandit-проверок (песочница слушает все интерфейсы
+внутри контейнера, использует /tmp и exec для кода ученика) зафиксированы
+в `pyproject.toml` — не отключайте их глобально.
+
+Зависимости закреплены точными версиями: исходники диапазонов лежат в
+`requirements.in` / `requirements-dev.in`, воспроизводимые.lock-файлы
+генерируются pip-compile:
+
+```bash
+pip install pip-tools
+pip-compile requirements.in         # пересобирает requirements.txt
+pip-compile requirements-dev.in     # пересобирает requirements-dev.txt
+```
+

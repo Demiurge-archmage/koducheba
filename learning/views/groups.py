@@ -45,7 +45,8 @@ def respond_to_group_invitation(request, invitation_id):
     with transaction.atomic():
         invitation = get_object_or_404(
             GroupInvitation.objects.select_for_update(of=("self",)).select_related("group", "invited_by"),
-            pk=invitation_id, student=request.user,
+            pk=invitation_id,
+            student=request.user,
         )
         if invitation.status != GroupInvitation.STATUS_PENDING:
             messages.info(request, "На это приглашение уже был дан ответ.")
@@ -62,7 +63,8 @@ def respond_to_group_invitation(request, invitation_id):
             messages.info(request, f"Вы отклонили приглашение в группу «{invitation.group.name}».")
 
         SiteNotification.objects.filter(
-            recipient=request.user, invitation=invitation,
+            recipient=request.user,
+            invitation=invitation,
             notification_type=SiteNotification.TYPE_GROUP_INVITATION,
         ).update(is_read=True)
         teacher = invitation.group.teacher
@@ -92,19 +94,19 @@ def study_groups(request):
         if not name or len(name) > 120:
             messages.error(request, "Название группы обязательно и должно быть не длиннее 120 символов.")
         elif StudyGroup.objects.filter(teacher=request.user).count() >= MAX_GROUPS_PER_TEACHER:
-            messages.error(request, f"Достигнут лимит: не больше {MAX_GROUPS_PER_TEACHER} групп у одного преподавателя.")
+            messages.error(
+                request, f"Достигнут лимит: не больше {MAX_GROUPS_PER_TEACHER} групп у одного преподавателя."
+            )
         else:
             group = StudyGroup.objects.create(
                 name=name,
                 description=description,
                 teacher=request.user,
             )
-            messages.success(request, f'Группа «{group.name}» создана.')
+            messages.success(request, f"Группа «{group.name}» создана.")
             return redirect("study_group_detail", group_id=group.id)
 
-    groups = StudyGroup.objects.filter(teacher=request.user).annotate(
-        student_count=Count("students", distinct=True)
-    )
+    groups = StudyGroup.objects.filter(teacher=request.user).annotate(student_count=Count("students", distinct=True))
     return render(request, "study_groups.html", {"study_groups": groups})
 
 
@@ -169,19 +171,25 @@ def study_group_detail(request, group_id):
     assigned_task_ids = set(group.tasks.values_list("pk", flat=True))
     module_deadlines, task_deadlines = group_deadline_maps(group)
 
-    return render(request, "study_group_detail.html", {
-        "study_group": group,
-        "students": group.students.order_by("full_name", "username"),
-        "pending_invitations": group.invitations.filter(status=GroupInvitation.STATUS_PENDING).select_related("student").order_by("-created_at"),
-        "query": query,
-        "search_results": search_results,
-        "available_modules": owned_modules,
-        "available_tasks": owned_tasks,
-        "assigned_module_ids": assigned_module_ids,
-        "assigned_task_ids": assigned_task_ids,
-        "module_deadlines": module_deadlines,
-        "task_deadlines": task_deadlines,
-    })
+    return render(
+        request,
+        "study_group_detail.html",
+        {
+            "study_group": group,
+            "students": group.students.order_by("full_name", "username"),
+            "pending_invitations": group.invitations.filter(status=GroupInvitation.STATUS_PENDING)
+            .select_related("student")
+            .order_by("-created_at"),
+            "query": query,
+            "search_results": search_results,
+            "available_modules": owned_modules,
+            "available_tasks": owned_tasks,
+            "assigned_module_ids": assigned_module_ids,
+            "assigned_task_ids": assigned_task_ids,
+            "module_deadlines": module_deadlines,
+            "task_deadlines": task_deadlines,
+        },
+    )
 
 
 @login_required
@@ -197,17 +205,19 @@ def search_students_for_group(request, group_id):
         return JsonResponse({"results": []})
 
     results = find_students_for_group(group, query)
-    return JsonResponse({
-        "results": [
-            {
-                "id": student.pk,
-                "name": student.full_name or student.username,
-                "username": student.username,
-                "add_url": reverse("add_student_to_group", args=[group.pk]),
-            }
-            for student in results
-        ]
-    })
+    return JsonResponse(
+        {
+            "results": [
+                {
+                    "id": student.pk,
+                    "name": student.full_name or student.username,
+                    "username": student.username,
+                    "add_url": reverse("add_student_to_group", args=[group.pk]),
+                }
+                for student in results
+            ]
+        }
+    )
 
 
 @login_required
@@ -221,7 +231,9 @@ def add_student_to_group(request, group_id):
     group = get_object_or_404(StudyGroup, pk=group_id, teacher=request.user)
     user_id = request.POST.get("user_id", "").strip()
     try:
-        student = User.objects.get(pk=int(user_id), is_teacher=False, is_teacher_coordinator=False, is_superuser=False, is_active=True)
+        student = User.objects.get(
+            pk=int(user_id), is_teacher=False, is_teacher_coordinator=False, is_superuser=False, is_active=True
+        )
     except (ValueError, TypeError, User.DoesNotExist):
         message = "Ученик не найден. Можно приглашать только активные ученические аккаунты."
         if wants_json:
@@ -237,7 +249,9 @@ def add_student_to_group(request, group_id):
         return redirect("study_group_detail", group_id=group.id)
 
     invitation, created = GroupInvitation.objects.get_or_create(
-        group=group, student=student, status=GroupInvitation.STATUS_PENDING,
+        group=group,
+        student=student,
+        status=GroupInvitation.STATUS_PENDING,
         defaults={"invited_by": request.user},
     )
     if created:
@@ -259,13 +273,15 @@ def add_student_to_group(request, group_id):
     else:
         message = "Приглашение этому ученику уже ожидает ответа."
     if wants_json:
-        return JsonResponse({
-            "ok": True,
-            "created": created,
-            "message": message,
-            "student_name": student.full_name or student.username,
-            "invited_at": timezone.localtime(invitation.created_at).strftime("%d.%m.%Y %H:%M"),
-        })
+        return JsonResponse(
+            {
+                "ok": True,
+                "created": created,
+                "message": message,
+                "student_name": student.full_name or student.username,
+                "invited_at": timezone.localtime(invitation.created_at).strftime("%d.%m.%Y %H:%M"),
+            }
+        )
     if created:
         messages.success(request, message)
     else:
@@ -338,12 +354,14 @@ def group_progress(request, group_id):
         for task in tasks:
             done = (student.pk, task.pk) in completed_map
             attempts = attempts_map.get((student.pk, task.pk), 0)
-            cells.append({
-                "task": task,
-                "done": done,
-                "attempts": attempts,
-                "comment": comments.get((task.pk, student.pk)),
-            })
+            cells.append(
+                {
+                    "task": task,
+                    "done": done,
+                    "attempts": attempts,
+                    "comment": comments.get((task.pk, student.pk)),
+                }
+            )
             completed_count += 1 if done else 0
             attempts_total += attempts
         if tasks and completed_count == 0 and attempts_total > 0:
@@ -354,19 +372,25 @@ def group_progress(request, group_id):
     for task in tasks:
         attempted = [attempts_map.get((student.pk, task.pk), 0) for student in students]
         with_attempts = [value for value in attempted if value > 0]
-        task_stats.append({
-            "task": task,
-            "avg_attempts": (sum(with_attempts) / len(with_attempts)) if with_attempts else 0,
-            "solved": sum(1 for student in students if (student.pk, task.pk) in completed_map),
-        })
+        task_stats.append(
+            {
+                "task": task,
+                "avg_attempts": (sum(with_attempts) / len(with_attempts)) if with_attempts else 0,
+                "solved": sum(1 for student in students if (student.pk, task.pk) in completed_map),
+            }
+        )
 
-    return render(request, "group_progress.html", {
-        "group": group,
-        "tasks": tasks,
-        "matrix": matrix,
-        "task_stats": task_stats,
-        "stuck_students": stuck_students,
-    })
+    return render(
+        request,
+        "group_progress.html",
+        {
+            "group": group,
+            "tasks": tasks,
+            "matrix": matrix,
+            "task_stats": task_stats,
+            "stuck_students": stuck_students,
+        },
+    )
 
 
 # Комментарий преподавателя к задаче ученика; при сохранении ученику уходит письмо.
@@ -384,7 +408,8 @@ def save_task_comment(request, group_id, task_id, student_id):
         messages.error(request, "Комментарий обязателен и должен быть короче 2000 символов.")
         return redirect("group_progress", group_id=group.pk)
     comment, created = TaskComment.objects.update_or_create(
-        task=task, student=student,
+        task=task,
+        student=student,
         defaults={"text": text, "author": request.user},
     )
     SiteNotification.objects.create(

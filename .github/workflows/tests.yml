@@ -5,6 +5,27 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install linters
+        run: pip install ruff==0.17.6 djlint==1.54.0
+      - name: Ruff check (Python)
+        run: ruff check .
+      - name: Ruff format check (Python)
+        run: ruff format --check .
+      - name: djLint (шаблоны Django)
+        run: djlint learning/templates --profile=django --lint && djlint learning/templates --profile=django --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prettier check (JS/CSS)
+        run: npx --yes prettier@3 --check "learning/static/learning/**/*.{js,css}"
+
   test:
     runs-on: ubuntu-latest
     services:

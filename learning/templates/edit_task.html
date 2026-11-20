@@ -2,25 +2,23 @@
 {% load static %}
 {% block title %}Редактировать задачу — КодУчёба{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="{% static 'learning/css/task_form.css' %}">
+  <link rel="stylesheet" href="{% static 'learning/css/task_form.css' %}">
 {% endblock %}
 {% block content %}
-<div class="narrow">
+  <div class="narrow">
     <a href="{% url 'view_module' task.module_id %}" class="muted back-link">← Вернуться к модулю</a>
     <section class="card hero-card page-hero">
-        <div class="eyebrow">Редактор задания</div>
-        <h1 class="page-title-sm">Редактирование задачи</h1>
-        <p class="muted mb-0">Модуль: {{ task.module.title }}. При изменении условия или тестов статус выполнения учеников будет сброшен.</p>
+      <div class="eyebrow">Редактор задания</div>
+      <h1 class="page-title-sm">Редактирование задачи</h1>
+      <p class="muted mb-0">Модуль: {{ task.module.title }}. При изменении условия или тестов статус выполнения учеников будет сброшен.</p>
     </section>
-
     {% include "_task_help.html" %}
-
     <section class="card">
-        {% with submit_label="Сохранить изменения" %}
+      {% with submit_label="Сохранить изменения" %}
         {% url 'view_module' task.module_id as cancel_url %}
         {% include "_task_form_fields.html" %}
-        {% endwith %}
+      {% endwith %}
     </section>
-</div>
-<script src="{% static 'learning/js/task_form.js' %}"></script>
+  </div>
+  <script src="{% static 'learning/js/task_form.js' %}"></script>
 {% endblock %}

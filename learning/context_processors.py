@@ -32,9 +32,7 @@ class _LazyUnreadCount:
     def _value(self):
         from .models import SiteNotification
 
-        return SiteNotification.objects.filter(
-            recipient=self._request.user, is_read=False
-        ).count()
+        return SiteNotification.objects.filter(recipient=self._request.user, is_read=False).count()
 
     def __int__(self):
         return int(self._value)

@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<section class="card narrow">
+  <section class="card narrow">
     <p class="eyebrow">Безопасность аккаунта</p>
     <h1>{{ title }}</h1>
     <p>{{ message }}</p>
-    <div class="actions"><a class="button" href="{% url 'login' %}">Перейти ко входу</a><a class="button secondary" href="{% url 'index' %}">На главную</a></div>
-</section>
+    <div class="actions"><a class="button"
+                            href="{% url 'login' %}">Перейти ко входу</a><a class="button secondary"
+                                                                            href="{% url 'index' %}">На главную</a></div>
+  </section>
 {% endblock %}

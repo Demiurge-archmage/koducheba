@@ -4,23 +4,33 @@ from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 
-from learning.models import Module, StudyGroup, Submission, Task, TestCase as TaskTestCase, User, UserProgress, SiteNotification
+from learning.models import Module, SiteNotification, StudyGroup, Submission, Task, User, UserProgress
+from learning.models import TestCase as TaskTestCase
 
 
 class TeacherToolsTests(TestCase):
     """Дублирование, сортировка, дедлайны, комментарии, успеваемость, уведомления."""
 
     def setUp(self):
-        self.teacher = User.objects.create_user(username="teacher@example.com", password="safe-password-123", full_name="Teacher", is_teacher=True)
-        self.other_teacher = User.objects.create_user(username="other@example.com", password="safe-password-123", full_name="Other", is_teacher=True)
-        self.student = User.objects.create_user(username="student@example.com", password="safe-password-123", full_name="Student")
+        self.teacher = User.objects.create_user(
+            username="teacher@example.com", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
+        self.other_teacher = User.objects.create_user(
+            username="other@example.com", password="safe-password-123", full_name="Other", is_teacher=True
+        )
+        self.student = User.objects.create_user(
+            username="student@example.com", password="safe-password-123", full_name="Student"
+        )
         self.module = Module.objects.create(title="Python", created_by=self.teacher)
         self.group = StudyGroup.objects.create(name="Group 7A", teacher=self.teacher)
         self.group.students.add(self.student)
         self.module.groups.add(self.group)
         self.task = Task.objects.create(
-            title="Add", description="Return sum", module=self.module,
-            execution_mode=Task.EXECUTION_FUNCTION, function_name="add",
+            title="Add",
+            description="Return sum",
+            module=self.module,
+            execution_mode=Task.EXECUTION_FUNCTION,
+            function_name="add",
             allowed_languages=["python"],
         )
         TaskTestCase.objects.create(task=self.task, input_data=[2, 3], expected_value=5, visibility="public", order=0)
@@ -86,7 +96,9 @@ class TeacherToolsTests(TestCase):
 
     def test_assignment_deadline_saved_and_reminder_email_sent(self):
         from datetime import timedelta
+
         from django.utils import timezone
+
         from learning.models import AssignmentDeadline
         from learning.tasks import send_deadline_reminders
 
@@ -117,8 +129,10 @@ class TeacherToolsTests(TestCase):
 
     def test_assignment_deadline_requires_exactly_one_target(self):
         from datetime import timedelta
+
         from django.db import IntegrityError, transaction
         from django.utils import timezone
+
         from learning.models import AssignmentDeadline
 
         due = timezone.now() + timedelta(days=1)
@@ -138,7 +152,9 @@ class TeacherToolsTests(TestCase):
             {"assignment_type": "modules", "module_ids": [str(other_module.pk)]},
         )
         self.assertEqual(response.status_code, 302)
-        notification = SiteNotification.objects.get(recipient=self.student, notification_type=SiteNotification.TYPE_ASSIGNMENT)
+        notification = SiteNotification.objects.get(
+            recipient=self.student, notification_type=SiteNotification.TYPE_ASSIGNMENT
+        )
         self.assertIn("New module", notification.message)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("New module", mail.outbox[0].body)
@@ -171,7 +187,12 @@ class TeacherToolsTests(TestCase):
         self.assertEqual(response.status_code, 302)
         comment = TaskComment.objects.get(task=self.task, student=self.student)
         self.assertEqual(comment.text, "Проверьте тип возвращаемого значения.")
-        self.assertEqual(SiteNotification.objects.filter(recipient=self.student, notification_type=SiteNotification.TYPE_COMMENT).count(), 1)
+        self.assertEqual(
+            SiteNotification.objects.filter(
+                recipient=self.student, notification_type=SiteNotification.TYPE_COMMENT
+            ).count(),
+            1,
+        )
         self.assertEqual(len(mail.outbox), 1)
 
         self.client.force_login(self.student)
@@ -189,10 +210,13 @@ class TeacherToolsTests(TestCase):
 
     def test_dashboard_shows_student_stats(self):
         from datetime import timedelta
+
         from django.utils import timezone
 
         UserProgress.objects.create(
-            user=self.student, task=self.task, completed=True,
+            user=self.student,
+            task=self.task,
+            completed=True,
             completed_at=timezone.now() - timedelta(days=1),
         )
         self.client.force_login(self.student)

@@ -1,10 +1,47 @@
 /* Блок статистики ученика на дашборде. */
-.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; align-items: end; }
-.stats-label { margin: 0 0 4px; }
-.stats-streak { margin: 0; font-size: 2.2rem; font-weight: 800; color: var(--primary); }
-.stats-streak-unit { font-size: 1rem; font-weight: 650; color: var(--muted); }
-.stats-hint { font-size: .85rem; margin: 4px 0 0; }
-.stats-chart { display: flex; align-items: flex-end; gap: 4px; height: 72px; }
-.stats-bar { flex: 1; border-radius: 3px 3px 0 0; background: var(--primary); }
-.stats-bar.empty { background: var(--track-bg); }
-.stats-axis { display: flex; justify-content: space-between; gap: 4px; font-size: .75rem; color: var(--muted); margin-top: 4px; }
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px;
+  align-items: end;
+}
+.stats-label {
+  margin: 0 0 4px;
+}
+.stats-streak {
+  margin: 0;
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+.stats-streak-unit {
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+.stats-hint {
+  font-size: 0.85rem;
+  margin: 4px 0 0;
+}
+.stats-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 72px;
+}
+.stats-bar {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+}
+.stats-bar.empty {
+  background: var(--track-bg);
+}
+.stats-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 4px;
+}

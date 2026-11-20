@@ -1,4 +1,5 @@
 """Адаптер C#: компиляция dotnet build, функции вызываются через рефлексию."""
+
 import json
 from pathlib import Path
 

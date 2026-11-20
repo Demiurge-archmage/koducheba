@@ -1,90 +1,133 @@
-{# Общая разметка формы задачи: используется на страницах добавления и редактирования.
-   Ожидает контекст task_form_context (form_values, allowed_languages, language_choices
-   и пр.) плюс submit_label и cancel_url из включающего шаблона. #}
-<form method="post">{% csrf_token %}
+{# Общая разметка формы задачи: используется на страницах добавления и редактирования. Ожидает контекст task_form_context (form_values, allowed_languages, language_choices и пр.) плюс submit_label и cancel_url из включающего шаблона. #}
+<form method="post">
+  {% csrf_token %}
+  <div class="field">
+    <label for="title">Название задачи *</label>
+    <input type="text"
+           id="title"
+           name="title"
+           maxlength="200"
+           required
+           value="{{ form_values.title }}"
+           placeholder="Например, Сумма двух чисел">
+    <p class="field-help">Короткое название, которое ученик увидит в списке задач.</p>
+  </div>
+  <div class="field">
+    <label for="description">Условие задачи *</label>
+    <textarea id="description"
+              name="description"
+              rows="5"
+              required
+              placeholder="Например: Напишите программу, которая получает два целых числа и выводит их сумму.">{{ form_values.description }}</textarea>
+    <p class="field-help">Опиши, что нужно сделать, какие данные поступают и что требуется получить. Укажи ограничения, если они важны.</p>
+  </div>
+  <div class="field">
+    <label for="examples">Примеры и подсказки</label>
+    {# djlint:off H023 #}{# &#10; — намеренный перенос строки в placeholder #}
+    <textarea id="examples"
+              name="examples"
+              rows="4"
+              placeholder="Например: Ввод: 2 3&#10;Вывод: 5">{{ form_values.examples }}</textarea>
+    {# djlint:on #}
+    <p class="field-help">Необязательное пояснение для ученика. Это поле не заменяет автоматические тесты.</p>
+  </div>
+  <div class="field">
+    <label for="execution_mode">Способ проверки *</label>
+    <select id="execution_mode" name="execution_mode">
+      {% for value, label in execution_mode_choices %}
+        <option value="{{ value }}"
+                {% if form_values.execution_mode == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <p class="field-help">Выбирай «Программа», если ученик должен читать ввод и печатать ответ. Выбирай «Функция», если ученик должен вернуть значение из функции.</p>
+  </div>
+  <div class="field">
+    <label>Разрешённые языки *</label>
+    {% for value, label in language_choices %}
+      <label class="inline-label"><input type="checkbox"
+                                         name="allowed_languages"
+                                         value="{{ value }}"
+                                         {% if value in allowed_languages %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+    <p class="field-help">Отметь хотя бы один язык. Ученик сможет отправлять решение только на выбранных языках. Компиляторы C#, Java, C++ и Rust запускаются в изолированной среде.</p>
+  </div>
+  <div id="function-settings" class="card form-subcard">
+    <h3>Настройки функции</h3>
+    <p class="field-help mb-md">Заполняются, если выбран режим «Функция».</p>
     <div class="field">
-        <label for="title">Название задачи *</label>
-        <input type="text" id="title" name="title" maxlength="200" required value="{{ form_values.title }}" placeholder="Например, Сумма двух чисел">
-        <p class="field-help">Короткое название, которое ученик увидит в списке задач.</p>
+      <label for="function_name">Имя функции</label>
+      <input type="text"
+             id="function_name"
+             name="function_name"
+             placeholder="Например, add_numbers"
+             value="{{ form_values.function_name }}">
+      <p class="field-help">Имя должно совпадать с тем, которое ученик использует в своём решении.</p>
     </div>
     <div class="field">
-        <label for="description">Условие задачи *</label>
-        <textarea id="description" name="description" rows="5" required placeholder="Например: Напишите программу, которая получает два целых числа и выводит их сумму.">{{ form_values.description }}</textarea>
-        <p class="field-help">Опиши, что нужно сделать, какие данные поступают и что требуется получить. Укажи ограничения, если они важны.</p>
+      <label for="function_parameters">Имена параметров (JSON-массив строк)</label>
+      <input type="text"
+             id="function_parameters"
+             name="function_parameters"
+             value="{{ form_values.function_parameters }}"
+             placeholder='["a", "b"]'>
+      <p class="field-help">Например, для <code>add_numbers(a, b)</code> укажи <code>["a", "b"]</code>. Квадратные скобки и двойные кавычки обязательны.</p>
     </div>
-    <div class="field">
-        <label for="examples">Примеры и подсказки</label>
-        <textarea id="examples" name="examples" rows="4" placeholder="Например: Ввод: 2 3&#10;Вывод: 5">{{ form_values.examples }}</textarea>
-        <p class="field-help">Необязательное пояснение для ученика. Это поле не заменяет автоматические тесты.</p>
-    </div>
-    <div class="field">
-        <label for="execution_mode">Способ проверки *</label>
-        <select id="execution_mode" name="execution_mode">
-            {% for value, label in execution_mode_choices %}
-            <option value="{{ value }}" {% if form_values.execution_mode == value %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-        <p class="field-help">Выбирай «Программа», если ученик должен читать ввод и печатать ответ. Выбирай «Функция», если ученик должен вернуть значение из функции.</p>
-    </div>
-    <div class="field">
-        <label>Разрешённые языки *</label>
-        {% for value, label in language_choices %}
-        <label class="inline-label"><input type="checkbox" name="allowed_languages" value="{{ value }}" {% if value in allowed_languages %}checked{% endif %}> {{ label }}</label>
+    <div class="field mb-0">
+      <label for="return_type">Тип результата</label>
+      <select id="return_type" name="return_type">
+        {% for value, label in return_type_choices %}
+          <option value="{{ value }}"
+                  {% if form_values.return_type == value %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
-        <p class="field-help">Отметь хотя бы один язык. Ученик сможет отправлять решение только на выбранных языках. Компиляторы C#, Java, C++ и Rust запускаются в изолированной среде.</p>
+      </select>
     </div>
-
-    <div id="function-settings" class="card form-subcard">
-        <h3>Настройки функции</h3>
-        <p class="field-help mb-md">Заполняются, если выбран режим «Функция».</p>
-        <div class="field">
-            <label for="function_name">Имя функции</label>
-            <input type="text" id="function_name" name="function_name" placeholder="Например, add_numbers" value="{{ form_values.function_name }}">
-            <p class="field-help">Имя должно совпадать с тем, которое ученик использует в своём решении.</p>
-        </div>
-        <div class="field">
-            <label for="function_parameters">Имена параметров (JSON-массив строк)</label>
-            <input type="text" id="function_parameters" name="function_parameters" value="{{ form_values.function_parameters }}" placeholder='["a", "b"]'>
-            <p class="field-help">Например, для <code>add_numbers(a, b)</code> укажи <code>["a", "b"]</code>. Квадратные скобки и двойные кавычки обязательны.</p>
-        </div>
-        <div class="field mb-0">
-            <label for="return_type">Тип результата</label>
-            <select id="return_type" name="return_type">
-                {% for value, label in return_type_choices %}
-                <option value="{{ value }}" {% if form_values.return_type == value %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-            </select>
-        </div>
+  </div>
+  <div class="field" id="expected-output-field">
+    <label for="expected_output">Ожидаемый вывод (для режима «Программа»)</label>
+    <textarea id="expected_output"
+              name="expected_output"
+              rows="3"
+              placeholder="Например: 5">{{ form_values.expected_output|default:expected_output }}</textarea>
+    <p class="field-help">Используй это поле только для простого задания с одним тестом без JSON. Если ниже указан список тестов, ожидаемые ответы берутся из их поля <code>expected</code>.</p>
+  </div>
+  <div class="field">
+    <label for="test_cases_json">Тесты в JSON</label>
+    <textarea id="test_cases_json"
+              name="test_cases_json"
+              rows="12"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              placeholder='Для программы: [{"input":"2 3", "expected":"5", "visibility":"public", "points":1}]'>{{ form_values.test_cases_json }}</textarea>
+    <p class="field-help">Для режима «Программа» используй <code>input</code> (текст, передаваемый программе) и <code>expected</code> (ожидаемый вывод). Для режима «Функция» используй <code>args</code> (массив аргументов) и <code>expected</code> (возвращаемое значение). Каждый тест может содержать <code>visibility</code> — <code>public</code> или <code>hidden</code>, и <code>points</code> — целое число от 1 до 100.</p>
+    <p class="field-help">Допустимо от 1 до 50 тестов. Для режима «Функция» тесты обязательны. Для простого режима «Программа» можно вместо JSON указать один ожидаемый вывод в поле выше.</p>
+  </div>
+  <div class="field">
+    <label for="feedback_mode">Обратная связь ученику</label>
+    <select id="feedback_mode" name="feedback_mode">
+      {% for value, label in feedback_mode_choices %}
+        <option value="{{ value }}"
+                {% if form_values.feedback_mode == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="quiz_json">Тестовый бланк после решения (необязательно)</label>
+    <textarea id="quiz_json"
+              name="quiz_json"
+              rows="10"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              placeholder='[{"text": "Как выглядят условные операторы в Python?", "options": ["if, else, then", "if, else", "elif, elthen"], "correct_option": 1, "points": 1}]'>{{ quiz_json }}</textarea>
+    <p class="field-help">Теоретические вопросы с вариантами ответов, которые ученик проходит <strong>после успешного решения задачи</strong>. Это не проверка кода, а мини-тест на знание синтаксиса.</p>
+    <p class="field-help">Формат JSON: список вопросов, у каждого — <code>text</code> (вопрос), <code>options</code> (2–10 вариантов), <code>correct_option</code> (номер правильного варианта, начиная с 0) и необязательное <code>points</code> (1–100, по умолчанию 1). Допустимо от 1 до 20 вопросов; оставь поле пустым, если бланк не нужен.</p>
+    <div class="quick-examples">
+      <button type="button" class="small-button" id="fill-quiz-example">Вставить пример бланка</button>
     </div>
-
-    <div class="field" id="expected-output-field">
-        <label for="expected_output">Ожидаемый вывод (для режима «Программа»)</label>
-        <textarea id="expected_output" name="expected_output" rows="3" placeholder="Например: 5">{{ form_values.expected_output|default:expected_output }}</textarea>
-        <p class="field-help">Используй это поле только для простого задания с одним тестом без JSON. Если ниже указан список тестов, ожидаемые ответы берутся из их поля <code>expected</code>.</p>
-    </div>
-    <div class="field">
-        <label for="test_cases_json">Тесты в JSON</label>
-        <textarea id="test_cases_json" name="test_cases_json" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder='Для программы: [{"input":"2 3", "expected":"5", "visibility":"public", "points":1}]'>{{ form_values.test_cases_json }}</textarea>
-        <p class="field-help">Для режима «Программа» используй <code>input</code> (текст, передаваемый программе) и <code>expected</code> (ожидаемый вывод). Для режима «Функция» используй <code>args</code> (массив аргументов) и <code>expected</code> (возвращаемое значение). Каждый тест может содержать <code>visibility</code> — <code>public</code> или <code>hidden</code>, и <code>points</code> — целое число от 1 до 100.</p>
-        <p class="field-help">Допустимо от 1 до 50 тестов. Для режима «Функция» тесты обязательны. Для простого режима «Программа» можно вместо JSON указать один ожидаемый вывод в поле выше.</p>
-    </div>
-    <div class="field">
-        <label for="feedback_mode">Обратная связь ученику</label>
-        <select id="feedback_mode" name="feedback_mode">
-            {% for value, label in feedback_mode_choices %}
-            <option value="{{ value }}" {% if form_values.feedback_mode == value %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="field">
-        <label for="quiz_json">Тестовый бланк после решения (необязательно)</label>
-        <textarea id="quiz_json" name="quiz_json" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder='[{"text": "Как выглядят условные операторы в Python?", "options": ["if, else, then", "if, else", "elif, elthen"], "correct_option": 1, "points": 1}]'>{{ quiz_json }}</textarea>
-        <p class="field-help">Теоретические вопросы с вариантами ответов, которые ученик проходит <strong>после успешного решения задачи</strong>. Это не проверка кода, а мини-тест на знание синтаксиса.</p>
-        <p class="field-help">Формат JSON: список вопросов, у каждого — <code>text</code> (вопрос), <code>options</code> (2–10 вариантов), <code>correct_option</code> (номер правильного варианта, начиная с 0) и необязательное <code>points</code> (1–100, по умолчанию 1). Допустимо от 1 до 20 вопросов; оставь поле пустым, если бланк не нужен.</p>
-        <div class="quick-examples"><button type="button" class="small-button" id="fill-quiz-example">Вставить пример бланка</button></div>
-    </div>
-    <div class="actions">
-        <button class="button" type="submit">{{ submit_label }}</button>
-        <a class="button secondary" href="{{ cancel_url }}">Отмена</a>
-    </div>
+  </div>
+  <div class="actions">
+    <button class="button" type="submit">{{ submit_label }}</button>
+    <a class="button secondary" href="{{ cancel_url }}">Отмена</a>
+  </div>
 </form>

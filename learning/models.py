@@ -258,7 +258,9 @@ class GroupInvitation(models.Model):
 
     group = models.ForeignKey(StudyGroup, on_delete=models.CASCADE, related_name="invitations")
     student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="group_invitations")
-    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="sent_group_invitations")
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="sent_group_invitations"
+    )
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PENDING)
     created_at = models.DateTimeField(auto_now_add=True)
     responded_at = models.DateTimeField(null=True, blank=True)
@@ -266,7 +268,13 @@ class GroupInvitation(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["student", "status"], name="learning_gr_student_95bb5a_idx")]
-        constraints = [models.UniqueConstraint(fields=["group", "student"], condition=models.Q(status="pending"), name="unique_pending_group_invitation")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "student"],
+                condition=models.Q(status="pending"),
+                name="unique_pending_group_invitation",
+            )
+        ]
 
     def __str__(self):
         return f"Приглашение {self.student.username} в группу «{self.group.name}»"
@@ -285,9 +293,17 @@ class SiteNotification(models.Model):
     ]
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="site_notifications")
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="caused_site_notifications")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="caused_site_notifications",
+    )
     group = models.ForeignKey(StudyGroup, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
-    invitation = models.ForeignKey(GroupInvitation, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
+    invitation = models.ForeignKey(
+        GroupInvitation, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications"
+    )
     task = models.ForeignKey(Task, on_delete=models.CASCADE, null=True, blank=True, related_name="notifications")
     notification_type = models.CharField(max_length=32, choices=TYPE_CHOICES)
     message = models.CharField(max_length=300)
@@ -341,7 +357,9 @@ class AssignmentDeadline(models.Model):
     """
 
     group = models.ForeignKey(StudyGroup, on_delete=models.CASCADE, related_name="assignment_deadlines")
-    module = models.ForeignKey(Module, on_delete=models.CASCADE, null=True, blank=True, related_name="assignment_deadlines")
+    module = models.ForeignKey(
+        Module, on_delete=models.CASCADE, null=True, blank=True, related_name="assignment_deadlines"
+    )
     task = models.ForeignKey(Task, on_delete=models.CASCADE, null=True, blank=True, related_name="assignment_deadlines")
     deadline = models.DateTimeField()
     reminder_sent = models.BooleanField(default=False)
@@ -373,8 +391,12 @@ class TaskComment(models.Model):
     """
 
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="teacher_comments")
-    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_task_comments")
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="authored_task_comments")
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_task_comments"
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="authored_task_comments"
+    )
     text = models.TextField(max_length=2000)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

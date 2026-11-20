@@ -75,7 +75,11 @@ def coordinator_panel(request):
                     error = "Логином должна быть корректная электронная почта."
                 else:
                     username = username.lower()
-                    if User.objects.exclude(pk=target.pk).filter(Q(username__iexact=username) | Q(email__iexact=username)).exists():
+                    if (
+                        User.objects.exclude(pk=target.pk)
+                        .filter(Q(username__iexact=username) | Q(email__iexact=username))
+                        .exists()
+                    ):
                         error = "Аккаунт с такой электронной почтой уже существует."
             if error:
                 messages.error(request, error)
@@ -96,7 +100,10 @@ def coordinator_panel(request):
                 if target.is_teacher:
                     messages.success(request, f"Пользователь {target.username} назначен преподавателем.")
                 else:
-                    messages.success(request, f"У пользователя {target.username} сняты права преподавателя. Его материалы и группы не удалены.")
+                    messages.success(
+                        request,
+                        f"У пользователя {target.username} сняты права преподавателя. Его материалы и группы не удалены.",
+                    )
             return redirect("coordinator_panel")
         else:
             messages.error(request, "Неизвестное действие.")

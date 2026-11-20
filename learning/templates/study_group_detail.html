@@ -1,129 +1,182 @@
 {% extends "base.html" %}
 {% load static %}
 {% load notification_tags %}
-
 {% block title %}{{ study_group.name }} — КодУчёба{% endblock %}
-
 {% block content %}
-<div class="actions mt-0 mb-lg"><a class="button secondary" href="{% url 'study_groups' %}">← Все группы</a></div>
-<section class="card hero-card page-hero">
+  <div class="actions mt-0 mb-lg"><a class="button secondary" href="{% url 'study_groups' %}">← Все группы</a></div>
+  <section class="card hero-card page-hero">
     <div class="eyebrow">Управление группой</div>
     <h1 class="page-title-sm">{{ study_group.name }}</h1>
     {% if study_group.description %}<p class="muted">{{ study_group.description|linebreaksbr }}</p>{% endif %}
     <p class="muted mb-0">Учеников в группе: {{ students|length }}</p>
-</section>
-
-<section class="card page-hero">
+  </section>
+  <section class="card page-hero">
     <div class="eyebrow">Учебные материалы</div>
     <h2 class="section-title">Назначить модули группе</h2>
     <p class="muted">Если назначить модуль, группа получит доступ ко всем его задачам, кроме задач, которым явно назначены другие группы. Модули без назначений ученикам не показываются. Дедлайн необязателен — формат <code>ДД.ММ.ГГГГ ЧЧ:ММ</code>; ученикам уйдёт напоминание за сутки.</p>
     <form method="post">
-        {% csrf_token %}<input type="hidden" name="assignment_type" value="modules">
-        <div class="stack stack-tight mb-lg">
-            {% for module in available_modules %}
-            {% with deadline=module_deadlines|get_item:module.id %}
+      {% csrf_token %}
+      <input type="hidden" name="assignment_type" value="modules">
+      <div class="stack stack-tight mb-lg">
+        {% for module in available_modules %}
+          {% with deadline=module_deadlines|get_item:module.id %}
             <div class="choice-row">
-                <label class="choice-label">
-                    <input type="checkbox" name="module_ids" value="{{ module.id }}" {% if module.id in assigned_module_ids %}checked{% endif %}>
-                    <span><strong>{{ module.title }}</strong><span class="choice-meta">{{ module.tasks.count }} задач</span></span>
-                </label>
-                <label class="deadline-label">
-                    Дедлайн
-                    <input class="deadline-input" type="text" name="module_{{ module.id }}" value="{% if deadline %}{{ deadline.deadline|date:"d.m.Y H:i" }}{% endif %}" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ">
-                </label>
+              <label class="choice-label">
+                <input type="checkbox"
+                       name="module_ids"
+                       value="{{ module.id }}"
+                       {% if module.id in assigned_module_ids %}checked{% endif %}>
+                <span><strong>{{ module.title }}</strong><span class="choice-meta">{{ module.tasks.count }} задач</span></span>
+              </label>
+              <label class="deadline-label">
+                Дедлайн
+                <input class="deadline-input"
+                       type="text"
+                       name="module_{{ module.id }}"
+                       value="{% if deadline %}{{ deadline.deadline|date:"d.m.Y H:i" }}{% endif %}"
+                       placeholder="ДД.ММ.ГГГГ ЧЧ:ММ">
+              </label>
             </div>
-            {% endwith %}
-            {% empty %}<p class="muted">У вас пока нет своих модулей.</p>{% endfor %}
-        </div>
-        <button class="button" type="submit">Сохранить назначение модулей</button>
-    </form>
-</section>
-
-<section class="card page-hero">
+          {% endwith %}
+{% empty %}<p class="muted">У вас пока нет своих модулей.</p>{% endfor %}
+  </div>
+  <button class="button" type="submit">Сохранить назначение модулей</button>
+  </form>
+  </section>
+  <section class="card page-hero">
     <div class="eyebrow">Точечное назначение</div>
     <h2 class="section-title">Назначить отдельные задачи</h2>
     <p class="muted">Используйте это, если не хотите открывать группе целый модуль. Если задача назначена хотя бы одной группе, она больше не наследует доступ от модуля — доступ получают только явно выбранные группы. Дедлайн необязателен — формат <code>ДД.ММ.ГГГГ ЧЧ:ММ</code>.</p>
     <form method="post">
-        {% csrf_token %}<input type="hidden" name="assignment_type" value="tasks">
-        <div class="stack stack-tight mb-lg">
-            {% for task in available_tasks %}
-            {% with deadline=task_deadlines|get_item:task.id %}
+      {% csrf_token %}
+      <input type="hidden" name="assignment_type" value="tasks">
+      <div class="stack stack-tight mb-lg">
+        {% for task in available_tasks %}
+          {% with deadline=task_deadlines|get_item:task.id %}
             <div class="choice-row">
-                <label class="choice-label">
-                    <input type="checkbox" name="task_ids" value="{{ task.id }}" {% if task.id in assigned_task_ids %}checked{% endif %}>
-                    <span><strong>{{ task.title }}</strong><span class="choice-meta">Модуль: {{ task.module.title }}</span></span>
-                </label>
-                <label class="deadline-label">
-                    Дедлайн
-                    <input class="deadline-input" type="text" name="task_{{ task.id }}" value="{% if deadline %}{{ deadline.deadline|date:"d.m.Y H:i" }}{% endif %}" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ">
-                </label>
+              <label class="choice-label">
+                <input type="checkbox"
+                       name="task_ids"
+                       value="{{ task.id }}"
+                       {% if task.id in assigned_task_ids %}checked{% endif %}>
+                <span><strong>{{ task.title }}</strong><span class="choice-meta">Модуль: {{ task.module.title }}</span></span>
+              </label>
+              <label class="deadline-label">
+                Дедлайн
+                <input class="deadline-input"
+                       type="text"
+                       name="task_{{ task.id }}"
+                       value="{% if deadline %}{{ deadline.deadline|date:"d.m.Y H:i" }}{% endif %}"
+                       placeholder="ДД.ММ.ГГГГ ЧЧ:ММ">
+              </label>
             </div>
-            {% endwith %}
-            {% empty %}<p class="muted">У вас пока нет своих задач.</p>{% endfor %}
-        </div>
-        <button class="button" type="submit">Сохранить назначение задач</button>
-    </form>
-</section>
-
-<section class="card page-hero">
+          {% endwith %}
+{% empty %}<p class="muted">У вас пока нет своих задач.</p>{% endfor %}
+  </div>
+  <button class="button" type="submit">Сохранить назначение задач</button>
+  </form>
+  </section>
+  <section class="card page-hero">
     <div class="eyebrow">Успеваемость</div>
     <h2 class="section-title">Дашборд группы</h2>
     <p class="muted">Таблица «ученик × задача»: статусы, число попыток, застрявшие ученики и комментарии с подсказками.</p>
     <div class="actions mt-md"><a class="button" href="{% url 'group_progress' study_group.id %}">Открыть успеваемость →</a></div>
-</section>
-
-<section class="card page-hero">
+  </section>
+  <section class="card page-hero">
     <div class="eyebrow">Добавление учеников</div>
     <h2 class="section-title">Найти ученика</h2>
     <p class="muted">Добавление теперь отправляет ученику приглашение: участником группы он станет только после принятия. Результаты обновляются по мере ввода каждого символа. Поиск не зависит от регистра, находит части имени и логина, слова в любом порядке и допускает небольшие опечатки. Можно также ввести ID. Показываются только активные аккаунты учеников, не преподавателей.</p>
-    <form id="student-search-form" method="get" action="{% url 'study_group_detail' study_group.id %}" data-search-url="{% url 'search_students_for_group' study_group.id %}">
-        <div class="field"><label for="q">Имя, логин или ID</label><input id="q" type="search" name="q" value="{{ query }}" placeholder="Например, а, анна иванова или 42" autocomplete="off" aria-describedby="search-status"></div>
-        <button class="button" type="submit" id="search-submit">Искать</button>
+    <form id="student-search-form"
+          method="get"
+          action="{% url 'study_group_detail' study_group.id %}"
+          data-search-url="{% url 'search_students_for_group' study_group.id %}">
+      <div class="field">
+        <label for="q">Имя, логин или ID</label><input id="q"
+                                                       type="search"
+                                                       name="q"
+                                                       value="{{ query }}"
+                                                       placeholder="Например, а, анна иванова или 42"
+                                                       autocomplete="off"
+                                                       aria-describedby="search-status">
+      </div>
+      <button class="button" type="submit" id="search-submit">Искать</button>
     </form>
-    <form id="student-search-csrf" hidden>{% csrf_token %}</form>
+    <form id="student-search-csrf" hidden>
+      {% csrf_token %}
+    </form>
     <h3 class="mt-xl">Результаты поиска</h3>
-    <p id="search-status" class="muted" role="status" aria-live="polite">{% if query %}Найдено: {{ search_results|length }}{% else %}Начните вводить имя, логин или ID — поиск запустится автоматически.{% endif %}</p>
+    <p id="search-status"
+       class="muted"
+       role="status"
+       aria-live="polite">{% if query %}Найдено: {{ search_results|length }}{% else %}Начните вводить имя, логин или ID — поиск запустится автоматически.{% endif %}</p>
     <div id="student-search-results">
-        {% for candidate in search_results %}
+      {% for candidate in search_results %}
         <div class="task-row row-divider">
-            <div class="flex-fill"><strong>{{ candidate.full_name|default:candidate.username }}</strong><div class="muted">Логин: {{ candidate.username }} · ID: {{ candidate.id }}</div></div>
-            <form method="post" action="{% url 'add_student_to_group' study_group.id %}">
-                {% csrf_token %}<input type="hidden" name="user_id" value="{{ candidate.id }}"><button class="button" type="submit">Пригласить</button>
-            </form>
+          <div class="flex-fill">
+            <strong>{{ candidate.full_name|default:candidate.username }}</strong>
+            <div class="muted">Логин: {{ candidate.username }} · ID: {{ candidate.id }}</div>
+          </div>
+          <form method="post"
+                action="{% url 'add_student_to_group' study_group.id %}">
+            {% csrf_token %}<input type="hidden" name="user_id" value="{{ candidate.id }}"><button class="button" type="submit">Пригласить</button>
+          </form>
         </div>
-        {% empty %}
+      {% empty %}
         {% if query %}<p class="muted">Ученики не найдены, уже состоят в группе или ожидают приглашения.</p>{% endif %}
-        {% endfor %}
+      {% endfor %}
     </div>
-    <noscript><p class="muted">JavaScript отключён — используйте кнопку «Искать» для поиска.</p></noscript>
-</section>
-
-<script src="{% static 'learning/js/group_student_search.js' %}"></script>
-
-<section class="card page-hero">
-    <div class="section-heading"><div><div class="eyebrow">Ожидают ответа</div><h2 class="section-title">Приглашения</h2></div><p class="muted mt-0" id="pending-count" data-count="{{ pending_invitations|length }}">{{ pending_invitations|length }} ожидают</p></div>
+    <noscript>
+      <p class="muted">JavaScript отключён — используйте кнопку «Искать» для поиска.</p>
+    </noscript>
+  </section>
+  <script src="{% static 'learning/js/group_student_search.js' %}"></script>
+  <section class="card page-hero">
+    <div class="section-heading">
+      <div>
+        <div class="eyebrow">Ожидают ответа</div>
+        <h2 class="section-title">Приглашения</h2>
+      </div>
+      <p class="muted mt-0"
+         id="pending-count"
+         data-count="{{ pending_invitations|length }}">{{ pending_invitations|length }} ожидают</p>
+    </div>
     <div id="pending-invitations">
-    {% for invitation in pending_invitations %}
-    <div class="task-row row-divider-sm">
-        <div><strong>{{ invitation.student.full_name|default:invitation.student.username }}</strong><div class="muted">Отправлено {{ invitation.created_at|date:"d.m.Y H:i" }}</div></div>
-        <span class="status pending">Ожидает ответа</span>
+      {% for invitation in pending_invitations %}
+        <div class="task-row row-divider-sm">
+          <div>
+            <strong>{{ invitation.student.full_name|default:invitation.student.username }}</strong>
+            <div class="muted">Отправлено {{ invitation.created_at|date:"d.m.Y H:i" }}</div>
+          </div>
+          <span class="status pending">Ожидает ответа</span>
+        </div>
+      {% endfor %}
+      <p id="pending-empty"
+         class="muted"
+         {% if pending_invitations %}hidden{% endif %}>Нет ожидающих приглашений.</p>
     </div>
-    {% endfor %}
-    <p id="pending-empty" class="muted" {% if pending_invitations %}hidden{% endif %}>Нет ожидающих приглашений.</p>
+  </section>
+  <section class="card">
+    <div class="section-heading">
+      <div>
+        <div class="eyebrow">Состав группы</div>
+        <h2 class="section-title">Ученики</h2>
+      </div>
+      <p class="muted">{{ students|length }} чел.</p>
     </div>
-</section>
-
-<section class="card">
-    <div class="section-heading"><div><div class="eyebrow">Состав группы</div><h2 class="section-title">Ученики</h2></div><p class="muted">{{ students|length }} чел.</p></div>
     {% for student in students %}
-    <div class="task-row row-divider">
-        <div class="flex-fill"><strong>{{ student.full_name|default:student.username }}</strong><div class="muted">Логин: {{ student.username }} · ID: {{ student.id }}</div></div>
-        <form method="post" action="{% url 'remove_student_from_group' study_group.id student.id %}" onsubmit="return confirm('Удалить ученика из этой группы?');">
-            {% csrf_token %}<button class="button secondary" type="submit">Убрать из группы</button>
+      <div class="task-row row-divider">
+        <div class="flex-fill">
+          <strong>{{ student.full_name|default:student.username }}</strong>
+          <div class="muted">Логин: {{ student.username }} · ID: {{ student.id }}</div>
+        </div>
+        <form method="post"
+              action="{% url 'remove_student_from_group' study_group.id student.id %}"
+              onsubmit="return confirm('Удалить ученика из этой группы?');">
+          {% csrf_token %}<button class="button secondary" type="submit">Убрать из группы</button>
         </form>
-    </div>
+      </div>
     {% empty %}
-    <p class="muted">В группе пока нет учеников. Найдите ученика выше, чтобы добавить его.</p>
+      <p class="muted">В группе пока нет учеников. Найдите ученика выше, чтобы добавить его.</p>
     {% endfor %}
-</section>
+  </section>
 {% endblock %}

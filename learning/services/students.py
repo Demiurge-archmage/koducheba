@@ -50,12 +50,16 @@ def search_students_for_group(group, query, limit=30):
 
     candidates = (
         User.objects.filter(
-            is_teacher=False, is_teacher_coordinator=False, is_superuser=False, is_active=True,
+            is_teacher=False,
+            is_teacher_coordinator=False,
+            is_superuser=False,
+            is_active=True,
         )
         .exclude(pk__in=group.students.values("pk"))
         .exclude(
             pk__in=GroupInvitation.objects.filter(
-                group=group, status=GroupInvitation.STATUS_PENDING,
+                group=group,
+                status=GroupInvitation.STATUS_PENDING,
             ).values("student")
         )
     )
@@ -89,12 +93,18 @@ def search_students_for_group(group, query, limit=30):
     if len(ranked) < limit and numeric_id is None and len(normalized_query) >= FUZZY_MIN_QUERY_LENGTH:
         # Небольшие опечатки: допускаем их только для достаточно длинных запросов.
         fuzzy = []
-        for pk, username, full_name in candidates.exclude(pk__in=seen).values_list("pk", "username", "full_name").iterator():
+        for pk, username, full_name in (
+            candidates.exclude(pk__in=seen).values_list("pk", "username", "full_name").iterator()
+        ):
             norm_username = normalize_student_search(username)
             norm_full_name = normalize_student_search(full_name)
             combined = f"{norm_full_name} {norm_username}".strip()
             best_ratio = max(
-                [SequenceMatcher(None, normalized_query, field).ratio() for field in (norm_username, norm_full_name) if field]
+                [
+                    SequenceMatcher(None, normalized_query, field).ratio()
+                    for field in (norm_username, norm_full_name)
+                    if field
+                ]
                 + [SequenceMatcher(None, normalized_query, token).ratio() for token in combined.split() if token]
                 + [0.0]
             )

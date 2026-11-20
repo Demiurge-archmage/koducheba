@@ -5,7 +5,9 @@
 """
 
 from .auth import (
-    _hash_secret,
+    _hash_secret as _hash_secret,
+)
+from .auth import (
     login_view,
     logout_view,
     profile_settings,

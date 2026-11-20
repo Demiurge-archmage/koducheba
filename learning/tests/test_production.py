@@ -13,8 +13,11 @@ class ProductionReadinessTests(TestCase):
 
     def setUp(self):
         from django.core.cache import cache
+
         cache.clear()
-        self.user = User.objects.create_user(username="victim@example.com", password="safe-password-123", full_name="Victim", email_verified=True)
+        self.user = User.objects.create_user(
+            username="victim@example.com", password="safe-password-123", full_name="Victim", email_verified=True
+        )
 
     def test_login_rate_limit_blocks_after_ten_attempts(self):
         for _ in range(10):
@@ -28,15 +31,21 @@ class ProductionReadinessTests(TestCase):
     def test_rate_limit_counts_per_ip(self):
         for _ in range(10):
             self.client.post(reverse("login"), {"email": "victim@example.com", "password": "wrong"})
-        response = self.client.post(reverse("login"), {"email": "victim@example.com", "password": "wrong"}, REMOTE_ADDR="10.0.0.9")
+        response = self.client.post(
+            reverse("login"), {"email": "victim@example.com", "password": "wrong"}, REMOTE_ADDR="10.0.0.9"
+        )
         self.assertEqual(response.status_code, 302)
 
     def test_fail_stale_submissions_marks_old_queued_as_failed(self):
         from datetime import timedelta
+
         from django.utils import timezone
+
         from learning.tasks import fail_stale_submissions
 
-        teacher = User.objects.create_user(username="t@example.com", password="safe-password-123", full_name="T", is_teacher=True)
+        teacher = User.objects.create_user(
+            username="t@example.com", password="safe-password-123", full_name="T", is_teacher=True
+        )
         module = Module.objects.create(title="M", created_by=teacher)
         task = Task.objects.create(title="T", description="d", module=module)
         stale = Submission.objects.create(user=self.user, task=task, code="x", status=Submission.STATUS_QUEUED)

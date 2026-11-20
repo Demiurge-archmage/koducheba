@@ -100,7 +100,12 @@ def validate_task_payload(task_data, *, index=None):
 
     legacy_key = "args" if execution_mode == EXECUTION_FUNCTION else "input"
     legacy_tests = [
-        {legacy_key: item["input_data"], "expected": item["expected_value"], "visibility": item["visibility"], "points": item["points"]}
+        {
+            legacy_key: item["input_data"],
+            "expected": item["expected_value"],
+            "visibility": item["visibility"],
+            "points": item["points"],
+        }
         for item in tests
     ]
 
@@ -125,17 +130,23 @@ def create_tasks_from_payload(validated_tasks, module):
     """Создаёт задачи (тесты и тестовые бланки) из уже проверенного списка задач."""
     tasks = [
         Task(
-            title=item["title"], description=item["description"],
-            examples=item["examples"], test_cases=item["test_cases"], module=module,
-            order=item["order"], allowed_languages=item["allowed_languages"],
-            execution_mode=item["execution_mode"], function_name=item["function_name"],
-            function_parameters=item["function_parameters"], return_type=item["return_type"],
+            title=item["title"],
+            description=item["description"],
+            examples=item["examples"],
+            test_cases=item["test_cases"],
+            module=module,
+            order=item["order"],
+            allowed_languages=item["allowed_languages"],
+            execution_mode=item["execution_mode"],
+            function_name=item["function_name"],
+            function_parameters=item["function_parameters"],
+            return_type=item["return_type"],
             feedback_mode=item["feedback_mode"],
         )
         for item in validated_tasks
     ]
     Task.objects.bulk_create(tasks)
-    for task, item in zip(tasks, validated_tasks):
+    for task, item in zip(tasks, validated_tasks, strict=True):
         if item["tests"]:
             save_task_tests(task, item["tests"], task.execution_mode)
         if item["quiz_questions"]:

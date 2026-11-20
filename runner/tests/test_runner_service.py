@@ -39,8 +39,12 @@ class PassedMarkingTests(unittest.TestCase):
         self.assertFalse(runner_service.check_passed(data, {"output": "5"}, 5))
 
     def test_runtime_error_never_passes(self):
-        self.assertFalse(runner_service.check_passed({"execution_mode": "program"}, {"output": "5", "runtime_error": True}, "5"))
-        self.assertFalse(runner_service.check_passed({"execution_mode": "function"}, {"output": 5, "runtime_error": True}, 5))
+        self.assertFalse(
+            runner_service.check_passed({"execution_mode": "program"}, {"output": "5", "runtime_error": True}, "5")
+        )
+        self.assertFalse(
+            runner_service.check_passed({"execution_mode": "function"}, {"output": 5, "runtime_error": True}, 5)
+        )
 
 
 class ContractValidationTests(unittest.TestCase):
@@ -86,19 +90,23 @@ class SandboxExecutionTests(unittest.TestCase):
         for output in ("5", "0"):
             container = MagicMock()
             container.wait.return_value = {"StatusCode": 0}
-            container.logs.return_value = (json.dumps({"results": [{"output": output, "runtime_error": False}]}) + "\n").encode()
+            container.logs.return_value = (
+                json.dumps({"results": [{"output": output, "runtime_error": False}]}) + "\n"
+            ).encode()
             containers.append(container)
         client.containers.create.side_effect = containers
 
-        results = runner_service.execute_submission({
-            "code": "a, b = map(int, input().split()); print(a + b)",
-            "language": "python",
-            "execution_mode": "program",
-            "tests": [
-                {"input_data": "2 3", "expected_value": "5"},
-                {"input_data": "-1 1", "expected_value": "0"},
-            ],
-        })
+        results = runner_service.execute_submission(
+            {
+                "code": "a, b = map(int, input().split()); print(a + b)",
+                "language": "python",
+                "execution_mode": "program",
+                "tests": [
+                    {"input_data": "2 3", "expected_value": "5"},
+                    {"input_data": "-1 1", "expected_value": "0"},
+                ],
+            }
+        )
 
         self.assertEqual([result["passed"] for result in results], [True, True])
         self.assertEqual(client.containers.create.call_count, 2)
@@ -119,15 +127,17 @@ class SandboxExecutionTests(unittest.TestCase):
         container.logs.return_value = b"Sandbox failed\n\xd0\x9e\xd1\x88\xd0\xb8\xd0\xb1\xd0\xba\xd0\xb0 \xd0\xba\xd0\xbe\xd0\xbc\xd0\xbf\xd0\xb8\xd0\xbb\xd1\x8f\xd1\x86\xd0\xb8\xd0\xb8 Java"
         client.containers.create.return_value = container
 
-        results = runner_service.execute_submission({
-            "code": "invalid",
-            "language": "java",
-            "execution_mode": "program",
-            "tests": [
-                {"input_data": "", "expected_value": "first"},
-                {"input_data": "", "expected_value": "second"},
-            ],
-        })
+        results = runner_service.execute_submission(
+            {
+                "code": "invalid",
+                "language": "java",
+                "execution_mode": "program",
+                "tests": [
+                    {"input_data": "", "expected_value": "first"},
+                    {"input_data": "", "expected_value": "second"},
+                ],
+            }
+        )
 
         self.assertEqual(len(results), 2)
         self.assertEqual(client.containers.create.call_count, 1)

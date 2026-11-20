@@ -45,10 +45,9 @@ def set_theme(request):
     if not mode:
         mode = theme_lib.DEFAULT_MODE
 
-    if request.user.is_authenticated:
-        if request.user.theme_mode != mode:
-            request.user.theme_mode = mode
-            request.user.save(update_fields=["theme_mode"])
+    if request.user.is_authenticated and request.user.theme_mode != mode:
+        request.user.theme_mode = mode
+        request.user.save(update_fields=["theme_mode"])
 
     redirect_to = request.POST.get("next") or request.META.get("HTTP_REFERER") or reverse("index")
     # Защита от open-redirect: принимаем только относительный путь с этого хоста.

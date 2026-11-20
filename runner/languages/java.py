@@ -1,4 +1,5 @@
 """Адаптер Java: компиляция javac, функции вызываются через рефлексию (Gson)."""
+
 import json
 from pathlib import Path
 

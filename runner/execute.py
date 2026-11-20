@@ -5,6 +5,7 @@
 Вся языко-специфичная логика живёт в адаптерах; добавление языка не требует
 менять этот файл.
 """
+
 import base64
 import json
 import os
@@ -15,10 +16,12 @@ import time
 # (/app в sys.path) и модулем пакета runner в тестах — отсюда двойной импорт.
 if __package__:
     from .languages import SUPPORTED, get_adapter
-    from .languages.base import MAX_OUTPUT, function_args, run_process
+    from .languages.base import MAX_OUTPUT, function_args
+    from .languages.base import run_process as run_process
 else:
     from languages import SUPPORTED, get_adapter
-    from languages.base import MAX_OUTPUT, function_args, run_process
+    from languages.base import MAX_OUTPUT, function_args
+    from languages.base import run_process as run_process
 
 
 def compile_submission(payload, root):
@@ -56,10 +59,28 @@ def main():
                     result = {"output": f"Ошибка выполнения: {str(exc)[:1000]}", "runtime_error": True}
                 result["expected"] = test.get("expected_value")
                 results.append(result)
-        print(json.dumps({"results": results, "duration_ms": round((time.monotonic() - started) * 1000)}, ensure_ascii=False, separators=(",", ":")))
+        print(
+            json.dumps(
+                {"results": results, "duration_ms": round((time.monotonic() - started) * 1000)},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+        )
     except BaseException as exc:
         message = str(exc)[:MAX_OUTPUT]
-        print(json.dumps({"results": [{"output": message, "runtime_error": True, "expected": test.get("expected_value")} for test in tests], "duration_ms": round((time.monotonic() - started) * 1000)}, ensure_ascii=False, separators=(",", ":")))
+        print(
+            json.dumps(
+                {
+                    "results": [
+                        {"output": message, "runtime_error": True, "expected": test.get("expected_value")}
+                        for test in tests
+                    ],
+                    "duration_ms": round((time.monotonic() - started) * 1000),
+                },
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+        )
 
 
 if __name__ == "__main__":

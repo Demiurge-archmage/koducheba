@@ -4,21 +4,27 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from learning.models import Module, StudyGroup, Submission, Task, TestCase as TaskTestCase, User, UserProgress
+from learning.models import Module, StudyGroup, Submission, Task, User, UserProgress
+from learning.models import TestCase as TaskTestCase
 from learning.tasks import execute_submission
 
 
 class SubmissionViewsTests(TestCase):
     def setUp(self):
-        self.teacher = User.objects.create_user(username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.teacher = User.objects.create_user(
+            username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
         self.student = User.objects.create_user(username="student", password="safe-password-123", full_name="Student")
         self.module = Module.objects.create(title="Python", created_by=self.teacher)
         self.group = StudyGroup.objects.create(name="Test group", teacher=self.teacher)
         self.group.students.add(self.student)
         self.module.groups.add(self.group)
         self.task = Task.objects.create(
-            title="Add", description="Return sum", module=self.module,
-            execution_mode=Task.EXECUTION_FUNCTION, function_name="add",
+            title="Add",
+            description="Return sum",
+            module=self.module,
+            execution_mode=Task.EXECUTION_FUNCTION,
+            function_name="add",
             allowed_languages=["python", "javascript"],
         )
         TaskTestCase.objects.create(task=self.task, input_data=[2, 3], expected_value=5, visibility="public", order=0)
@@ -84,16 +90,26 @@ class SubmissionViewsTests(TestCase):
 
     def test_teacher_can_create_function_task_with_hidden_tests(self):
         self.client.force_login(self.teacher)
-        response = self.client.post(reverse("add_task", args=[self.module.pk]), {
-            "title": "Subtract", "description": "Return a difference", "examples": "",
-            "execution_mode": "function", "function_name": "subtract",
-            "function_parameters": '["a", "b"]', "return_type": "number",
-            "allowed_languages": ["python", "javascript"], "feedback_mode": "detailed",
-            "test_cases_json": json.dumps([
-                {"args": [5, 2], "expected": 3, "visibility": "public", "points": 1},
-                {"args": [0, 5], "expected": -5, "visibility": "hidden", "points": 2},
-            ]),
-        })
+        response = self.client.post(
+            reverse("add_task", args=[self.module.pk]),
+            {
+                "title": "Subtract",
+                "description": "Return a difference",
+                "examples": "",
+                "execution_mode": "function",
+                "function_name": "subtract",
+                "function_parameters": '["a", "b"]',
+                "return_type": "number",
+                "allowed_languages": ["python", "javascript"],
+                "feedback_mode": "detailed",
+                "test_cases_json": json.dumps(
+                    [
+                        {"args": [5, 2], "expected": 3, "visibility": "public", "points": 1},
+                        {"args": [0, 5], "expected": -5, "visibility": "hidden", "points": 2},
+                    ]
+                ),
+            },
+        )
         self.assertEqual(response.status_code, 302)
         created = Task.objects.get(title="Subtract")
         self.assertEqual(created.execution_mode, Task.EXECUTION_FUNCTION)
@@ -104,20 +120,32 @@ class SubmissionViewsTests(TestCase):
 
 class SubmissionTaskTests(TestCase):
     def setUp(self):
-        self.teacher = User.objects.create_user(username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
+        self.teacher = User.objects.create_user(
+            username="teacher", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
         self.student = User.objects.create_user(username="student", password="safe-password-123", full_name="Student")
         self.module = Module.objects.create(title="Python", created_by=self.teacher)
         self.group = StudyGroup.objects.create(name="Test group", teacher=self.teacher)
         self.group.students.add(self.student)
         self.module.groups.add(self.group)
         self.task = Task.objects.create(
-            title="Add", description="Return sum", module=self.module,
-            execution_mode=Task.EXECUTION_FUNCTION, function_name="add",
-            allowed_languages=["python"], feedback_mode=Task.FEEDBACK_DETAILED,
+            title="Add",
+            description="Return sum",
+            module=self.module,
+            execution_mode=Task.EXECUTION_FUNCTION,
+            function_name="add",
+            allowed_languages=["python"],
+            feedback_mode=Task.FEEDBACK_DETAILED,
         )
-        TaskTestCase.objects.create(task=self.task, input_data=[2, 3], expected_value=5, visibility="public", points=2, order=0)
-        TaskTestCase.objects.create(task=self.task, input_data=[-1, 1], expected_value=0, visibility="hidden", points=3, order=1)
-        self.submission = Submission.objects.create(user=self.student, task=self.task, language="python", code="def add(a, b): return a+b")
+        TaskTestCase.objects.create(
+            task=self.task, input_data=[2, 3], expected_value=5, visibility="public", points=2, order=0
+        )
+        TaskTestCase.objects.create(
+            task=self.task, input_data=[-1, 1], expected_value=0, visibility="hidden", points=3, order=1
+        )
+        self.submission = Submission.objects.create(
+            user=self.student, task=self.task, language="python", code="def add(a, b): return a+b"
+        )
 
     @override_settings(RUNNER_TOKEN="unit-test-token")
     @patch("learning.tasks.execute_in_runner")
@@ -153,7 +181,9 @@ class SubmissionTaskTests(TestCase):
         from django.utils import timezone
 
         Submission.objects.filter(pk=self.submission.pk).update(
-            status=Submission.STATUS_FAILED, error_message="old failure", finished_at=timezone.now(),
+            status=Submission.STATUS_FAILED,
+            error_message="old failure",
+            finished_at=timezone.now(),
         )
         result = execute_submission.run(self.submission.pk)
         runner.assert_not_called()
@@ -175,15 +205,22 @@ class SubmissionTaskTests(TestCase):
 
 class MultiLanguageTaskTests(TestCase):
     def setUp(self):
-        self.teacher = User.objects.create_user(username="teacher-langs", password="safe-password-123", full_name="Teacher", is_teacher=True)
-        self.student = User.objects.create_user(username="student-langs", password="safe-password-123", full_name="Student")
+        self.teacher = User.objects.create_user(
+            username="teacher-langs", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
+        self.student = User.objects.create_user(
+            username="student-langs", password="safe-password-123", full_name="Student"
+        )
         self.module = Module.objects.create(title="Languages", created_by=self.teacher)
         self.group = StudyGroup.objects.create(name="Languages group", teacher=self.teacher)
         self.group.students.add(self.student)
         self.module.groups.add(self.group)
         self.task = Task.objects.create(
-            title="Read two numbers", description="Add two numbers", module=self.module,
-            execution_mode=Task.EXECUTION_PROGRAM, allowed_languages=["python", "javascript", "csharp", "java", "cpp"],
+            title="Read two numbers",
+            description="Add two numbers",
+            module=self.module,
+            execution_mode=Task.EXECUTION_PROGRAM,
+            allowed_languages=["python", "javascript", "csharp", "java", "cpp"],
         )
         TaskTestCase.objects.create(task=self.task, input_data="2 3", expected_value="5", visibility="public", order=0)
 
@@ -196,12 +233,20 @@ class MultiLanguageTaskTests(TestCase):
 
     def test_teacher_can_save_new_languages(self):
         self.client.force_login(self.teacher)
-        response = self.client.post(reverse("edit_task", args=[self.task.pk]), {
-            "title": "Read two numbers", "description": "Add two numbers", "examples": "",
-            "execution_mode": "program", "allowed_languages": ["csharp", "java", "cpp"],
-            "feedback_mode": "detailed", "return_type": "any", "function_parameters": "[]",
-            "test_cases_json": json.dumps([{"input": "2 3", "expected": "5", "visibility": "public", "points": 1}]),
-        })
+        response = self.client.post(
+            reverse("edit_task", args=[self.task.pk]),
+            {
+                "title": "Read two numbers",
+                "description": "Add two numbers",
+                "examples": "",
+                "execution_mode": "program",
+                "allowed_languages": ["csharp", "java", "cpp"],
+                "feedback_mode": "detailed",
+                "return_type": "any",
+                "function_parameters": "[]",
+                "test_cases_json": json.dumps([{"input": "2 3", "expected": "5", "visibility": "public", "points": 1}]),
+            },
+        )
         self.assertEqual(response.status_code, 302)
         self.task.refresh_from_db()
         self.assertEqual(self.task.allowed_languages, ["csharp", "java", "cpp"])
@@ -211,7 +256,13 @@ class MultiLanguageTaskTests(TestCase):
         with patch("learning.views.tasks.execute_submission.delay") as enqueue:
             response = self.client.post(
                 reverse("check_code"),
-                data=json.dumps({"task_id": self.task.pk, "language": "cpp", "code": "#include <iostream>\nint main(){int a,b; std::cin>>a>>b; std::cout<<a+b;}"}),
+                data=json.dumps(
+                    {
+                        "task_id": self.task.pk,
+                        "language": "cpp",
+                        "code": "#include <iostream>\nint main(){int a,b; std::cin>>a>>b; std::cout<<a+b;}",
+                    }
+                ),
                 content_type="application/json",
             )
         self.assertEqual(response.status_code, 202)

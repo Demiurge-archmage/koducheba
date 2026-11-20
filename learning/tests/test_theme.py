@@ -7,7 +7,9 @@ User = get_user_model()
 
 class ThemeFixTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user(username="student", password="pass1234", full_name="Очень Длинное Фамилия Имя Отчество")
+        self.user = User.objects.create_user(
+            username="student", password="pass1234", full_name="Очень Длинное Фамилия Имя Отчество"
+        )
         self.client = Client()
 
     def test_index_anonymous_ok(self):
@@ -54,7 +56,7 @@ class ThemeFixTests(TestCase):
 
     def test_set_theme_saves_for_user(self):
         self.client.login(username="student", password="pass1234")
-        resp = self.client.post(reverse("set_theme"), {"mode": "dark"})
+        self.client.post(reverse("set_theme"), {"mode": "dark"})
         self.user.refresh_from_db()
         self.assertEqual(self.user.theme_mode, "dark")
         page = self.client.get("/")
@@ -66,6 +68,7 @@ class ThemeFixTests(TestCase):
 
     def test_unread_count_badge_renders(self):
         from learning.models import SiteNotification
+
         self.client.login(username="student", password="pass1234")
         SiteNotification.objects.create(recipient=self.user, message="Привет")
         page = self.client.get("/")

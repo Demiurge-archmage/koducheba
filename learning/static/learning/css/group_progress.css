@@ -1,9 +1,47 @@
-.progress-table-wrapper { overflow-x: auto; }
-.progress-table { border-collapse: collapse; width: 100%; min-width: 640px; }
-.progress-table th, .progress-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: center; font-size: .9rem; }
-.progress-table th { background: var(--surface-alt); font-weight: 750; }
-.progress-table td.student-cell, .progress-table th.student-cell { text-align: left; white-space: nowrap; }
-.cell-attempts { display: block; font-size: .75rem; color: var(--muted); }
-.comment-form { margin-top: 6px; }
-.comment-form textarea { width: 100%; min-height: 64px; margin-bottom: 8px; }
-.comment-view { text-align: left; font-size: .85rem; background: var(--primary-soft); color: var(--primary-soft-text); border-radius: 8px; padding: 8px 10px; margin-top: 6px; white-space: pre-wrap; }
+.progress-table-wrapper {
+  overflow-x: auto;
+}
+.progress-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 640px;
+}
+.progress-table th,
+.progress-table td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 0.9rem;
+}
+.progress-table th {
+  background: var(--surface-alt);
+  font-weight: 750;
+}
+.progress-table td.student-cell,
+.progress-table th.student-cell {
+  text-align: left;
+  white-space: nowrap;
+}
+.cell-attempts {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.comment-form {
+  margin-top: 6px;
+}
+.comment-form textarea {
+  width: 100%;
+  min-height: 64px;
+  margin-bottom: 8px;
+}
+.comment-view {
+  text-align: left;
+  font-size: 0.85rem;
+  background: var(--primary-soft);
+  color: var(--primary-soft-text);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  white-space: pre-wrap;
+}

@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from .emails import queue_user_email
 from .models import AssignmentDeadline, Submission, TestCase, UserProgress
-from .services import execute_in_runner, RunnerError
+from .services import RunnerError, execute_in_runner
 from .services.assignments import group_tasks
 
 # Сабмишен, который дольше этого времени находится в очереди или выполняется,
@@ -77,10 +77,7 @@ def execute_submission(self, submission_id):
         "execution_mode": task.execution_mode,
         "function_name": task.function_name,
         "return_type": task.return_type,
-        "tests": [
-            {"input_data": case["input_data"], "expected_value": case["expected_value"]}
-            for case in tests
-        ],
+        "tests": [{"input_data": case["input_data"], "expected_value": case["expected_value"]} for case in tests],
     }
     try:
         raw_results = execute_in_runner(payload)
@@ -105,7 +102,7 @@ def execute_submission(self, submission_id):
     max_score = sum(case["points"] for case in tests)
     all_passed = bool(tests)
     student_results = []
-    for index, (case, raw) in enumerate(zip(tests, raw_results), start=1):
+    for index, (case, raw) in enumerate(zip(tests, raw_results, strict=False), start=1):
         passed = bool(raw.get("passed"))
         if passed:
             score += case["points"]
@@ -172,7 +169,9 @@ def send_deadline_reminders():
     """
     now = timezone.now()
     soon = AssignmentDeadline.objects.filter(
-        deadline__gt=now, deadline__lte=now + DEADLINE_REMINDER_WINDOW, reminder_sent=False,
+        deadline__gt=now,
+        deadline__lte=now + DEADLINE_REMINDER_WINDOW,
+        reminder_sent=False,
     ).select_related("group", "module", "task")
     for item in soon:
         if item.module_id:
@@ -183,7 +182,11 @@ def send_deadline_reminders():
             title = f"задача «{item.task.title}»"
         due = timezone.localtime(item.deadline).strftime("%d.%m.%Y %H:%M")
         for student in item.group.students.filter(is_active=True):
-            remaining = [task for task in tasks if not UserProgress.objects.filter(user=student, task=task, completed=True).exists()]
+            remaining = [
+                task
+                for task in tasks
+                if not UserProgress.objects.filter(user=student, task=task, completed=True).exists()
+            ]
             if not remaining:
                 continue
             queue_user_email(

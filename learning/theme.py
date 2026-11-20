@@ -26,7 +26,7 @@ ICONS = {LIGHT: "☀️", DARK: "🌙"}
 BOOTSTRAP_SCRIPT = mark_safe(
     "<script>(function(){"
     "var d=document.documentElement;"
-    "function c(n){var m=(\"; \"+d.cookie).match(new RegExp(\"; \"+n+\"=([^;]*)\"));"
+    'function c(n){var m=("; "+d.cookie).match(new RegExp("; "+n+"=([^;]*)"));'
     "return m?decodeURIComponent(m[1]):null;}"
     "var s=null;try{s=localStorage.getItem('theme');}catch(e){}"
     "var v=['light','dark'];"
@@ -36,7 +36,7 @@ BOOTSTRAP_SCRIPT = mark_safe(
     "var mode=v.indexOf(s)>-1?s:(v.indexOf(cv)>-1?cv:'light');"
     "d.dataset.themeMode=mode;"
     "d.dataset.theme=mode==='dark'?'dark':'light';"
-    "})();</script>" % {"cookie": COOKIE_NAME}
+    "})();</script>".replace("%(cookie)s", COOKIE_NAME)
 )
 
 

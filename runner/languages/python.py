@@ -1,4 +1,5 @@
 """Адаптер Python: интерпретируемый, изоляция через ``python -I``."""
+
 import sys
 from pathlib import Path
 
@@ -19,9 +20,13 @@ class PythonAdapter(LanguageAdapter):
     def run_function(self, compiled, payload, args, test_dir):
         wrapper_path = Path(test_dir) / "invoke.py"
         wrapper_path.write_text(load_template("python_invoke.py"), encoding="utf-8")
-        env = {"PAYLOAD_B64": b64_payload({
-            "code": payload["code"],
-            "function_name": payload["function_name"],
-            "input_data": args,
-        })}
+        env = {
+            "PAYLOAD_B64": b64_payload(
+                {
+                    "code": payload["code"],
+                    "function_name": payload["function_name"],
+                    "input_data": args,
+                }
+            )
+        }
         return run_case([sys.executable, "-I", str(wrapper_path)], cwd=test_dir, env=env, json_output=True)

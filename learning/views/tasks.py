@@ -78,7 +78,9 @@ def task_editor(request, task_id):
         teacher_comment = TaskComment.objects.filter(task=task, student=request.user).first()
         group_ids = StudyGroup.objects.filter(students=request.user).values_list("pk", flat=True)
         nearest_deadline = (
-            AssignmentDeadline.objects.filter(Q(task=task, group_id__in=group_ids) | Q(module=task.module, group_id__in=group_ids))
+            AssignmentDeadline.objects.filter(
+                Q(task=task, group_id__in=group_ids) | Q(module=task.module, group_id__in=group_ids)
+            )
             .order_by("deadline")
             .first()
         )
@@ -88,9 +90,7 @@ def task_editor(request, task_id):
         "task_editor.html",
         {
             "task": task,
-            "saved_code": (
-                progress.code_solution if progress else ""
-            ),
+            "saved_code": (progress.code_solution if progress else ""),
             "quiz_questions": quiz_questions,
             "quiz_submission": quiz_submission,
             "quiz_unlocked": solved,
@@ -98,9 +98,9 @@ def task_editor(request, task_id):
             "deadline": nearest_deadline,
             # Правильные ответы видимы только тем, кто сам составляет бланк (преподаватель),
             # чтобы ученик не мог подсмотреть их в исходном HTML страницы.
-            "quiz_answer_key": {
-                question.pk: question.correct_option for question in quiz_questions
-            } if (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser) else {},
+            "quiz_answer_key": {question.pk: question.correct_option for question in quiz_questions}
+            if (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser)
+            else {},
             "language_labels": LANGUAGE_LABELS,
         },
     )
@@ -156,13 +156,15 @@ def submit_quiz(request, task_id):
             "passed": passed,
         },
     )
-    return JsonResponse({
-        "score": score,
-        "max_score": max_score,
-        "passed": passed,
-        "total_questions": len(questions),
-        "answered": len(answers),
-    })
+    return JsonResponse(
+        {
+            "score": score,
+            "max_score": max_score,
+            "passed": passed,
+            "total_questions": len(questions),
+            "answered": len(answers),
+        }
+    )
 
 
 # Проверка кода: пользовательский код никогда не исполняется в процессе Django.
@@ -190,13 +192,23 @@ def check_code(request):
         return JsonResponse({"error": "Этот язык не разрешён для задачи."}, status=400)
     if task.execution_mode == Task.EXECUTION_FUNCTION and not FUNCTION_NAME_RE.fullmatch(task.function_name or ""):
         return JsonResponse({"error": "Преподаватель не настроил корректное имя проверяемой функции."}, status=400)
-    if Submission.objects.filter(user=request.user, status__in=[Submission.STATUS_QUEUED, Submission.STATUS_RUNNING]).count() >= 3:
-        return JsonResponse({"error": "У вас уже выполняются проверки. Дождитесь завершения текущих отправок."}, status=429)
+    if (
+        Submission.objects.filter(
+            user=request.user, status__in=[Submission.STATUS_QUEUED, Submission.STATUS_RUNNING]
+        ).count()
+        >= 3
+    ):
+        return JsonResponse(
+            {"error": "У вас уже выполняются проверки. Дождитесь завершения текущих отправок."}, status=429
+        )
     if not get_test_definitions(task):
-        return JsonResponse({
-            "error": "Для этой задачи не настроены тесты. Попросите преподавателя добавить их.",
-            "tests_configured": False,
-        }, status=400)
+        return JsonResponse(
+            {
+                "error": "Для этой задачи не настроены тесты. Попросите преподавателя добавить их.",
+                "tests_configured": False,
+            },
+            status=400,
+        )
 
     submission = Submission.objects.create(
         user=request.user,
@@ -228,15 +240,19 @@ def submission_status(request, submission_id):
     )
     payload = {"submission_id": submission.pk, "status": submission.status}
     if submission.status == Submission.STATUS_COMPLETED:
-        payload.update({
-            "all_passed": submission.score == submission.max_score and submission.max_score > 0,
-            "results": submission.results,
-            "score": submission.score,
-            "max_score": submission.max_score,
-            "tests_configured": submission.max_score > 0,
-        })
+        payload.update(
+            {
+                "all_passed": submission.score == submission.max_score and submission.max_score > 0,
+                "results": submission.results,
+                "score": submission.score,
+                "max_score": submission.max_score,
+                "tests_configured": submission.max_score > 0,
+            }
+        )
         progress = UserProgress.objects.filter(user=request.user, task=submission.task).first()
-        payload["new_completion"] = bool(progress and progress.completed and progress.completed_at and progress.completed_at >= submission.created_at)
+        payload["new_completion"] = bool(
+            progress and progress.completed and progress.completed_at and progress.completed_at >= submission.created_at
+        )
     elif submission.status == Submission.STATUS_FAILED:
         payload["error"] = submission.error_message or "Не удалось проверить решение."
     response = JsonResponse(payload)
@@ -336,11 +352,16 @@ def add_task(request, module_id):
         return render(request, "add_task.html", context)
 
     task = Task.objects.create(
-        title=form.cleaned["title"], description=form.cleaned["description"],
-        examples=form.cleaned["examples"], module=module,
-        order=module.tasks.count(), allowed_languages=form.cleaned["allowed_languages"],
-        execution_mode=form.cleaned["execution_mode"], function_name=form.cleaned["function_name"],
-        function_parameters=form.cleaned["function_parameters"], return_type=form.cleaned["return_type"],
+        title=form.cleaned["title"],
+        description=form.cleaned["description"],
+        examples=form.cleaned["examples"],
+        module=module,
+        order=module.tasks.count(),
+        allowed_languages=form.cleaned["allowed_languages"],
+        execution_mode=form.cleaned["execution_mode"],
+        function_name=form.cleaned["function_name"],
+        function_parameters=form.cleaned["function_parameters"],
+        return_type=form.cleaned["return_type"],
         feedback_mode=form.cleaned["feedback_mode"],
     )
     save_task_tests(task, form.cleaned["tests"], form.cleaned["execution_mode"])
@@ -382,13 +403,14 @@ def upload_json(request):
                 order=(Module.objects.order_by("-order").values_list("order", flat=True).first() or 0) + 1,
             )
 
-            validated_tasks = [validate_task_payload(task_data, index=index) for index, task_data in enumerate(task_data_list)]
+            validated_tasks = [
+                validate_task_payload(task_data, index=index) for index, task_data in enumerate(task_data_list)
+            ]
             tasks = create_tasks_from_payload(validated_tasks, module)
 
         messages.success(
             request,
-            f'Модуль "{module.title}" загружен '
-            f'с {len(tasks)} задачами!',
+            f'Модуль "{module.title}" загружен с {len(tasks)} задачами!',
         )
 
     except (
@@ -435,9 +457,11 @@ def upload_task_json(request, module_id):
         if not isinstance(data, dict):
             raise ValueError("Корень JSON должен быть объектом с описанием задачи")
         if "tasks" in data:
-            raise ValueError("Этот файл описывает целый модуль. Для импорта модуля используйте загрузку на странице «Учебные модули».")
+            raise ValueError(
+                "Этот файл описывает целый модуль. Для импорта модуля используйте загрузку на странице «Учебные модули»."
+            )
         # Файл, выгруженный из другой задачи, может лежать в обёртке {"task": {...}}.
-        task_data = data["task"] if "task" in data else data
+        task_data = data.get("task", data)
 
         with transaction.atomic():
             validated = validate_task_payload(task_data)
@@ -445,7 +469,7 @@ def upload_task_json(request, module_id):
             create_tasks_from_payload([validated], module)
 
         # Ответы бланка не возвращаем в сообщение — они выводятся на странице редактирования задачи.
-        messages.success(request, f'Задача «{validated["title"]}» добавлена в модуль.')
+        messages.success(request, f"Задача «{validated['title']}» добавлена в модуль.")
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError) as exc:
         messages.error(request, f"Ошибка загрузки файла задачи: {exc}")
     except Exception:
@@ -465,7 +489,7 @@ def delete_module(request, module_id):
     module = owned_module_or_404(request, module_id)
     title = module.title
     module.delete()  # Связанные задачи и прогресс удаляются каскадно.
-    messages.success(request, f'Модуль «{title}» и его задачи удалены.')
+    messages.success(request, f"Модуль «{title}» и его задачи удалены.")
     return redirect("dashboard")
 
 
@@ -511,7 +535,9 @@ def edit_task(request, task_id):
         messages.success(request, "Задача обновлена. Статус выполнения сброшен для всех учеников.")
         return redirect("view_module", module_id=task.module_id)
     context = task_form_context(task)
-    context["expected_output"] = str(task.test_cases[0].get("expected", "")) if task.test_cases and isinstance(task.test_cases[0], dict) else ""
+    context["expected_output"] = (
+        str(task.test_cases[0].get("expected", "")) if task.test_cases and isinstance(task.test_cases[0], dict) else ""
+    )
     return render(request, "edit_task.html", context)
 
 
@@ -525,7 +551,7 @@ def delete_task(request, task_id):
     module_id = task.module_id
     title = task.title
     task.delete()  # Прогресс по задаче удаляется каскадно.
-    messages.success(request, f'Задача «{title}» удалена.')
+    messages.success(request, f"Задача «{title}» удалена.")
     return redirect("view_module", module_id=module_id)
 
 
@@ -544,17 +570,33 @@ def duplicate_task(request, task_id):
         task.title = f"{task.title} (копия)"
         task.order = task.module.tasks.count()
         task.save()
-        TestCase.objects.bulk_create([
-            TestCase(task=task, input_data=case.input_data, expected_value=case.expected_value,
-                     visibility=case.visibility, points=case.points, order=case.order)
-            for case in cases
-        ])
-        QuizQuestion.objects.bulk_create([
-            QuizQuestion(task=task, text=q.text, options=q.options, correct_option=q.correct_option,
-                         points=q.points, order=q.order)
-            for q in questions
-        ])
-    messages.success(request, f'Задача «{task.title}» создана как копия.')
+        TestCase.objects.bulk_create(
+            [
+                TestCase(
+                    task=task,
+                    input_data=case.input_data,
+                    expected_value=case.expected_value,
+                    visibility=case.visibility,
+                    points=case.points,
+                    order=case.order,
+                )
+                for case in cases
+            ]
+        )
+        QuizQuestion.objects.bulk_create(
+            [
+                QuizQuestion(
+                    task=task,
+                    text=q.text,
+                    options=q.options,
+                    correct_option=q.correct_option,
+                    points=q.points,
+                    order=q.order,
+                )
+                for q in questions
+            ]
+        )
+    messages.success(request, f"Задача «{task.title}» создана как копия.")
     return redirect("view_module", module_id=task.module_id)
 
 
@@ -577,17 +619,33 @@ def duplicate_module(request, module_id):
             task.pk = None
             task.module = module
             task.save()
-            TestCase.objects.bulk_create([
-                TestCase(task=task, input_data=case.input_data, expected_value=case.expected_value,
-                         visibility=case.visibility, points=case.points, order=case.order)
-                for case in cases
-            ])
-            QuizQuestion.objects.bulk_create([
-                QuizQuestion(task=task, text=q.text, options=q.options, correct_option=q.correct_option,
-                             points=q.points, order=q.order)
-                for q in questions
-            ])
-    messages.success(request, f'Модуль «{module.title}» скопирован вместе с задачами.')
+            TestCase.objects.bulk_create(
+                [
+                    TestCase(
+                        task=task,
+                        input_data=case.input_data,
+                        expected_value=case.expected_value,
+                        visibility=case.visibility,
+                        points=case.points,
+                        order=case.order,
+                    )
+                    for case in cases
+                ]
+            )
+            QuizQuestion.objects.bulk_create(
+                [
+                    QuizQuestion(
+                        task=task,
+                        text=q.text,
+                        options=q.options,
+                        correct_option=q.correct_option,
+                        points=q.points,
+                        order=q.order,
+                    )
+                    for q in questions
+                ]
+            )
+    messages.success(request, f"Модуль «{module.title}» скопирован вместе с задачами.")
     return redirect("view_module", module_id=module.id)
 
 

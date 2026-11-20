@@ -1,44 +1,46 @@
 {% extends "base.html" %}
 {% load static %}
-
 {% block title %}Учебные модули — КодУчёба{% endblock %}
-
 {% block content %}
-<section class="card hero-card page-hero mb-xxl">
+  <section class="card hero-card page-hero mb-xxl">
     <div class="eyebrow">Личный кабинет</div>
     <div class="section-heading v-center">
-        <div>
-            <h1 class="page-title-sm mb-sm">Учебные модули</h1>
-            <p class="muted mb-0">Продолжайте обучение и закрепляйте знания на практике.</p>
-        </div>
-        {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}
-        <div class="actions mt-0"><a class="button secondary" href="{% url 'study_groups' %}">Мои группы</a><a class="button" href="{% url 'create_module' %}">＋ Создать модуль</a></div>
-        {% endif %}
+      <div>
+        <h1 class="page-title-sm mb-sm">Учебные модули</h1>
+        <p class="muted mb-0">Продолжайте обучение и закрепляйте знания на практике.</p>
+      </div>
+      {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}
+        <div class="actions mt-0"><a class="button secondary"
+                                     href="{% url 'study_groups' %}">Мои группы</a><a class="button"
+                                                                                      href="{% url 'create_module' %}">＋ Создать модуль</a></div>
+      {% endif %}
     </div>
-</section>
-
-{% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}
-<section class="card mb-xxl">
-    <div class="section-heading">
+  </section>
+  {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}
+    <section class="card mb-xxl">
+      <div class="section-heading">
         <div>
-            <div class="eyebrow">Для преподавателя</div>
-            <h2 class="section-title">Импорт учебного модуля</h2>
-            <p class="muted">Загрузите подготовленный файл в формате JSON (до 2 МБ).</p>
+          <div class="eyebrow">Для преподавателя</div>
+          <h2 class="section-title">Импорт учебного модуля</h2>
+          <p class="muted">Загрузите подготовленный файл в формате JSON (до 2 МБ).</p>
         </div>
-    </div>
-    <form method="post" action="{% url 'upload_json' %}" enctype="multipart/form-data">
+      </div>
+      <form method="post"
+            action="{% url 'upload_json' %}"
+            enctype="multipart/form-data">
         {% csrf_token %}
         <div class="field">
-            <label for="module_file">Файл модуля</label>
-            <input id="module_file" type="file" name="module_file" accept=".json,application/json" required>
+          <label for="module_file">Файл модуля</label>
+          <input id="module_file"
+                 type="file"
+                 name="module_file"
+                 accept=".json,application/json"
+                 required>
         </div>
         <button class="button" type="submit">Загрузить JSON</button>
-    </form>
-
-    <details class="soft-panel mt-xl">
-        <summary class="summary-link">
-            Посмотреть пример JSON-файла модуля
-        </summary>
+      </form>
+      <details class="soft-panel mt-xl">
+        <summary class="summary-link">Посмотреть пример JSON-файла модуля</summary>
         <p class="muted mt-md">Файл описывает весь модуль: название, описание и список задач (<code>tasks</code>). У каждой задачи можно указать способ проверки (<code>execution_mode</code>: <code>program</code> или <code>function</code>), разрешённые языки, автотесты (<code>test_cases</code>) и необязательный <strong>тестовый бланк</strong> (<code>quiz_questions</code>) — теоретические вопросы, которые ученик пройдёт после решения задачи.</p>
         <pre class="code-sample"><code>{
   "title": "Основы Python: переменные",
@@ -87,105 +89,116 @@
   ]
 }</code></pre>
         <p class="muted mt-md mb-0">Сохраните содержимое в файл с расширением <code>.json</code> в кодировке UTF-8. Размер файла — не более 2 МБ, задач в модуле — не более 100. В <code>quiz_questions</code> до 20 вопросов, у каждого 2–10 вариантов, а <code>correct_option</code> — номер правильного варианта, начиная с 0. Тот же формат используется для импорта одной задачи на странице модуля.</p>
-    </details>
-</section>
-{% endif %}
-
-<div class="section-heading">
+      </details>
+    </section>
+  {% endif %}
+  <div class="section-heading">
     <div>
-        <div class="eyebrow">Ваша программа</div>
-        <h2 class="section-title">{% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}Мои модули{% else %}Доступные модули{% endif %}</h2>
+      <div class="eyebrow">Ваша программа</div>
+      <h2 class="section-title">{% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}Мои модули{% else %}Доступные модули{% endif %}</h2>
     </div>
     <p class="muted">Всего: {{ modules|length }}</p>
-</div>
-
-{% if is_student_view %}
-<link rel="stylesheet" href="{% static 'learning/css/dashboard.css' %}">
-<section class="card mb-xxl">
-    <div class="section-heading mb-md">
+  </div>
+  {% if is_student_view %}
+    <link rel="stylesheet" href="{% static 'learning/css/dashboard.css' %}">
+    <section class="card mb-xxl">
+      <div class="section-heading mb-md">
         <div>
-            <div class="eyebrow">Ваша активность</div>
-            <h2 class="section-title">Статистика</h2>
+          <div class="eyebrow">Ваша активность</div>
+          <h2 class="section-title">Статистика</h2>
         </div>
         <p class="muted mt-0">Решено задач всего: <strong>{{ stats.solved_total }}</strong></p>
-    </div>
-    <div class="stats-grid">
+      </div>
+      <div class="stats-grid">
         <div>
-            <p class="stats-label">Серия дней с решёнными задачами</p>
-            <p class="stats-streak">{{ stats.streak }} <span class="stats-streak-unit">дн.</span></p>
-            <p class="muted stats-hint">Решите хотя бы одну задачу сегодня, чтобы продолжить серию.</p>
+          <p class="stats-label">Серия дней с решёнными задачами</p>
+          <p class="stats-streak">{{ stats.streak }} <span class="stats-streak-unit">дн.</span></p>
+          <p class="muted stats-hint">Решите хотя бы одну задачу сегодня, чтобы продолжить серию.</p>
         </div>
         <div>
-            <p class="stats-label">Решённые задачи по неделям (последние 12 недель)</p>
-            <div class="stats-chart" role="img" aria-label="График решённых задач по неделям">
-                {% for count in stats.week_counts %}
-                <div class="stats-bar{% if not count %} empty{% endif %}" title="Неделя {{ forloop.counter }}: {{ count }} задач" style="height: {% widthratio count stats.max_week 68 %}px; min-height: {% if count %}4{% else %}2{% endif %}px;"></div>
-                {% endfor %}
-            </div>
-            <div class="stats-axis"><span>12 нед. назад</span><span>сейчас</span></div>
+          <p class="stats-label">Решённые задачи по неделям (последние 12 недель)</p>
+          <div class="stats-chart"
+               role="img"
+               aria-label="График решённых задач по неделям">
+            {% for count in stats.week_counts %}
+              <div class="stats-bar{% if not count %} empty{% endif %}"
+                   title="Неделя {{ forloop.counter }}: {{ count }} задач"
+                   style="height: {% widthratio count stats.max_week 68 %}px;
+                          min-height: {% if count %}4{% else %}2{% endif %}px"></div>
+            {% endfor %}
+          </div>
+          <div class="stats-axis"><span>12 нед. назад</span><span>сейчас</span></div>
         </div>
-    </div>
-</section>
-{% endif %}
-
-{% if is_student_view %}
+      </div>
+    </section>
+  {% endif %}
+  {% if is_student_view %}
     {% for section in group_sections %}
-    <details class="card mb-lg" {% if forloop.first %}open{% endif %}>
+      <details class="card mb-lg" {% if forloop.first %}open{% endif %}>
         <summary class="summary-link summary-title">{{ section.group.name }} <span class="muted fs-sm fw-med">— преподаватель: {{ section.group.teacher.full_name|default:section.group.teacher.username }} · {{ section.modules|length }} мод.</span></summary>
         {% if section.group.description %}<p class="muted mt-md">{{ section.group.description }}</p>{% endif %}
         <div class="mt-lg">
-            {% for module in section.modules %}{% include "_dashboard_module_card.html" %}{% empty %}
+          {% for module in section.modules %}
+            {% include "_dashboard_module_card.html" %}
+          {% empty %}
             <p class="muted mt-lg">Для этой группы пока не назначены модули или отдельные задачи.</p>
-            {% endfor %}
+          {% endfor %}
         </div>
-    </details>
+      </details>
     {% empty %}
-    <section class="card empty-state">
+      <section class="card empty-state">
         <div class="empty-state-icon" aria-hidden="true">📚</div>
         <h2>Вы пока не состоите ни в одной группе</h2>
         <p class="muted">Когда вы примете приглашение преподавателя, его материалы появятся здесь.</p>
-    </section>
+      </section>
     {% endfor %}
-{% else %}
-{% for module in modules %}
-<article class="card mb-lg">
-    <div class="task-row">
-        <div class="flex-fill">
+  {% else %}
+    {% for module in modules %}
+      <article class="card mb-lg">
+        <div class="task-row">
+          <div class="flex-fill">
             <div class="eyebrow">Модуль {{ forloop.counter }}</div>
             <h3 class="module-title">
-                <a href="{% url 'view_module' module.id %}">{{ module.title }}</a>
+              <a href="{% url 'view_module' module.id %}">{{ module.title }}</a>
             </h3>
             <p class="muted prose mb-sm">{{ module.description|default:"Описание пока не добавлено."|linebreaksbr }}</p>
             <p class="muted fs-sm mb-md">Автор: {% if module.created_by %}{{ module.created_by.full_name|default:module.created_by.username }}{% else %}не указан (старый модуль){% endif %}</p>
             {% with progress=module.progress %}
-            <div class="progress-caption">
+              <div class="progress-caption">
                 <span class="muted">Выполнено {{ progress.completed }} из {{ progress.total }} задач</span>
                 <strong>{{ progress.percent|floatformat:0 }}%</strong>
-            </div>
-            <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent|floatformat:0 }}" class="progress-track">
+              </div>
+              <div role="progressbar"
+                   aria-label="Прогресс модуля {{ module.title }}"
+                   aria-valuemin="0"
+                   aria-valuemax="100"
+                   aria-valuenow="{{ progress.percent|floatformat:0 }}"
+                   class="progress-track">
                 <div class="progress-fill" style="width: {{ progress.percent }}%;"></div>
-            </div>
+              </div>
             {% endwith %}
-        </div>
-        <div class="actions mt-0">
+          </div>
+          <div class="actions mt-0">
             <a class="button secondary" href="{% url 'view_module' module.id %}">Открыть модуль <span aria-hidden="true">→</span></a>
             {% if user.is_superuser or module.created_by_id == user.id %}
-                <a class="button secondary" href="{% url 'edit_module' module.id %}">Редактировать</a>
-                <form method="post" action="{% url 'delete_module' module.id %}" onsubmit="return confirm('Удалить модуль вместе со всеми задачами и прогрессом учеников? Это действие нельзя отменить.');">
-                    {% csrf_token %}
-                    <button class="button danger" type="submit">Удалить</button>
-                </form>
+              <a class="button secondary" href="{% url 'edit_module' module.id %}">Редактировать</a>
+              <form method="post"
+                    action="{% url 'delete_module' module.id %}"
+                    onsubmit="return confirm('Удалить модуль вместе со всеми задачами и прогрессом учеников? Это действие нельзя отменить.');">
+                {% csrf_token %}
+                <button class="button danger" type="submit">Удалить</button>
+              </form>
             {% endif %}
+          </div>
         </div>
-    </div>
-</article>
-{% empty %}
-<section class="card empty-state">
-    <div class="empty-state-icon" aria-hidden="true">📚</div>
-    <h2>Пока нет учебных модулей</h2>
-    <p class="muted">Когда модули появятся, они будут отображаться здесь.</p>
-    {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<div class="actions flex-center"><a class="button" href="{% url 'create_module' %}">Создать первый модуль</a></div>{% endif %}
-</section>
-{% endfor %}
-{% endif %}
+      </article>
+    {% empty %}
+      <section class="card empty-state">
+        <div class="empty-state-icon" aria-hidden="true">📚</div>
+        <h2>Пока нет учебных модулей</h2>
+        <p class="muted">Когда модули появятся, они будут отображаться здесь.</p>
+        {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<div class="actions flex-center"><a class="button" href="{% url 'create_module' %}">Создать первый модуль</a></div>{% endif %}
+      </section>
+    {% endfor %}
+  {% endif %}
 {% endblock %}

@@ -2,71 +2,97 @@
 {% load static %}
 {% block title %}Управление пользователями — КодУчёба{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'learning/css/coordinator_panel.css' %}">
-<section class="mb-xl">
-  <div class="eyebrow">Панель координатора</div>
-  <h1 class="page-title-sm">Управление пользователями</h1>
-  <p class="muted text-limit">Здесь можно изменить отображаемое имя и логин пользователя, а также назначить или снять права преподавателя. Снятие прав не удаляет его группы, модули или задачи. Защищённые аккаунты администраторов и координаторов нельзя менять из этой панели.</p>
-</section>
-<section class="card mb-lg">
-  <form method="get" class="filter-form">
-    <div class="flex-fill min-w-220">
-      <label for="user-search">Поиск по логину или имени</label>
-      <input id="user-search" type="search" name="q" value="{{ query }}" placeholder="Например, ivan или Иван Петров">
-    </div>
-    <div>
-      <label for="role-filter">Роль</label>
-      <select id="role-filter" name="role">
-        <option value="" {% if not role %}selected{% endif %}>Все роли</option>
-        <option value="student" {% if role == 'student' %}selected{% endif %}>Ученики</option>
-        <option value="teacher" {% if role == 'teacher' %}selected{% endif %}>Преподаватели</option>
-        <option value="coordinator" {% if role == 'coordinator' %}selected{% endif %}>Координаторы</option>
-        <option value="admin" {% if role == 'admin' %}selected{% endif %}>Администраторы</option>
-      </select>
-    </div>
-    <button class="button" type="submit">Найти</button>
-    {% if query or role %}<a class="button secondary" href="{% url 'coordinator_panel' %}">Сбросить</a>{% endif %}
-  </form>
-  <p class="note">Показано пользователей: {{ managed_users|length }}{% if total_matching_users > managed_users|length %} из {{ total_matching_users }}. Перейдите на следующую страницу, чтобы найти остальных.{% endif %}</p>
-</section>
-<div class="stack">
-{% for managed_user in managed_users %}
-  <section class="card">
-    <div class="split-row mb-md">
-      <div>
-        <h2 class="card-title">{{ managed_user.full_name|default:managed_user.username }}</h2>
-        <div class="muted">ID: {{ managed_user.id }} · {% if managed_user.is_superuser %}Суперпользователь{% elif managed_user.is_teacher_coordinator %}Координатор{% elif managed_user.is_teacher %}Преподаватель{% else %}Ученик{% endif %}</div>
-      </div>
-      {% if managed_user.is_active %}<span class="status done">Активен</span>{% else %}<span class="status pending">Отключён</span>{% endif %}
-    </div>
-    {% if managed_user.is_superuser or managed_user.is_teacher_coordinator or managed_user.id == user.id %}
-      <div class="notice">Этот аккаунт защищён и не редактируется из панели координатора.</div>
-    {% else %}
-      <form method="post" class="auto-form-grid">
-        {% csrf_token %}<input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="update_name">
-        <div><label for="full-name-{{ managed_user.id }}">Имя пользователя</label><input type="text" id="full-name-{{ managed_user.id }}" name="full_name" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.full_name }}{% else %}{{ managed_user.full_name }}{% endif %}" maxlength="100" required></div>
-        <div><label for="username-{{ managed_user.id }}">Логин</label><input type="text" id="username-{{ managed_user.id }}" name="username" value="{% if posted and posted.user_id == managed_user.id %}{{ posted.username }}{% else %}{{ managed_user.username }}{% endif %}" maxlength="150" required></div>
-        <div class="coord-actions"><button class="button coord-btn" type="submit">Сохранить данные</button></div>
-      </form>
-      <div class="divider-row">
-        <div><strong>Права преподавателя</strong><div class="muted fs-sm">{% if managed_user.is_teacher %}Пользователь может создавать модули и управлять своими группами.{% else %}Пользователь имеет доступ как ученик.{% endif %}</div></div>
-        <form class="coord-actions" method="post" onsubmit="return confirm('{% if managed_user.is_teacher %}Снять права преподавателя с {{ managed_user.username|escapejs }}?{% else %}Назначить {{ managed_user.username|escapejs }} преподавателем?{% endif %}');">{% csrf_token %}<input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="toggle_teacher"><button class="button coord-btn {% if managed_user.is_teacher %}secondary{% endif %}" type="submit">{% if managed_user.is_teacher %}Снять права преподавателя{% else %}Назначить преподавателем{% endif %}</button></form>
-      </div>
-    {% endif %}
+  <link rel="stylesheet"
+        href="{% static 'learning/css/coordinator_panel.css' %}">
+  <section class="mb-xl">
+    <div class="eyebrow">Панель координатора</div>
+    <h1 class="page-title-sm">Управление пользователями</h1>
+    <p class="muted text-limit">Здесь можно изменить отображаемое имя и логин пользователя, а также назначить или снять права преподавателя. Снятие прав не удаляет его группы, модули или задачи. Защищённые аккаунты администраторов и координаторов нельзя менять из этой панели.</p>
   </section>
-{% empty %}
-  <section class="card"><h2>Пользователи не найдены</h2><p class="muted">Попробуй изменить поисковый запрос или сбросить фильтр роли.</p></section>
-{% endfor %}
-</div>
-{% if managed_users.paginator.num_pages > 1 %}
-<nav class="pagination" aria-label="Страницы списка пользователей">
-  {% if managed_users.has_previous %}
-  <a class="button secondary" href="?page={{ managed_users.previous_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if role %}&role={{ role }}{% endif %}">← Назад</a>
+  <section class="card mb-lg">
+    <form method="get" class="filter-form">
+      <div class="flex-fill min-w-220">
+        <label for="user-search">Поиск по логину или имени</label>
+        <input id="user-search"
+               type="search"
+               name="q"
+               value="{{ query }}"
+               placeholder="Например, ivan или Иван Петров">
+      </div>
+      <div>
+        <label for="role-filter">Роль</label>
+        <select id="role-filter" name="role">
+          <option value="" {% if not role %}selected{% endif %}>Все роли</option>
+          <option value="student" {% if role == 'student' %}selected{% endif %}>Ученики</option>
+          <option value="teacher" {% if role == 'teacher' %}selected{% endif %}>Преподаватели</option>
+          <option value="coordinator" {% if role == 'coordinator' %}selected{% endif %}>Координаторы</option>
+          <option value="admin" {% if role == 'admin' %}selected{% endif %}>Администраторы</option>
+        </select>
+      </div>
+      <button class="button" type="submit">Найти</button>
+      {% if query or role %}<a class="button secondary" href="{% url 'coordinator_panel' %}">Сбросить</a>{% endif %}
+    </form>
+    <p class="note">Показано пользователей: {{ managed_users|length }}{% if total_matching_users > managed_users|length %} из {{ total_matching_users }}. Перейдите на следующую страницу, чтобы найти остальных.{% endif %}</p>
+  </section>
+  <div class="stack">
+    {% for managed_user in managed_users %}
+      <section class="card">
+        <div class="split-row mb-md">
+          <div>
+            <h2 class="card-title">{{ managed_user.full_name|default:managed_user.username }}</h2>
+            <div class="muted">ID: {{ managed_user.id }} · {% if managed_user.is_superuser %}Суперпользователь{% elif managed_user.is_teacher_coordinator %}Координатор{% elif managed_user.is_teacher %}Преподаватель{% else %}Ученик{% endif %}</div>
+          </div>
+          {% if managed_user.is_active %}<span class="status done">Активен</span>{% else %}<span class="status pending">Отключён</span>{% endif %}
+        </div>
+        {% if managed_user.is_superuser or managed_user.is_teacher_coordinator or managed_user.id == user.id %}
+          <div class="notice">Этот аккаунт защищён и не редактируется из панели координатора.</div>
+        {% else %}
+          <form method="post" class="auto-form-grid">
+            {% csrf_token %}
+            <input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="update_name">
+            <div><label for="full-name-{{ managed_user.id }}">Имя пользователя</label><input type="text"
+                                                                                             id="full-name-{{ managed_user.id }}"
+                                                                                             name="full_name"
+                                                                                             value="{% if posted and posted.user_id == managed_user.id %}{{ posted.full_name }}{% else %}{{ managed_user.full_name }}{% endif %}"
+                                                                                             maxlength="100"
+                                                                                             required></div>
+            <div><label for="username-{{ managed_user.id }}">Логин</label><input type="text"
+                                                                                 id="username-{{ managed_user.id }}"
+                                                                                 name="username"
+                                                                                 value="{% if posted and posted.user_id == managed_user.id %}{{ posted.username }}{% else %}{{ managed_user.username }}{% endif %}"
+                                                                                 maxlength="150"
+                                                                                 required></div>
+            <div class="coord-actions">
+              <button class="button coord-btn" type="submit">Сохранить данные</button>
+            </div>
+          </form>
+          <div class="divider-row">
+            <div><strong>Права преподавателя</strong><div class="muted fs-sm">{% if managed_user.is_teacher %}Пользователь может создавать модули и управлять своими группами.{% else %}Пользователь имеет доступ как ученик.{% endif %}</div></div>
+            <form class="coord-actions"
+                  method="post"
+                  onsubmit="return confirm('{% if managed_user.is_teacher %}Снять права преподавателя с {{ managed_user.username|escapejs }}?{% else %}Назначить {{ managed_user.username|escapejs }} преподавателем?{% endif %}');">{% csrf_token %}<input type="hidden" name="user_id" value="{{ managed_user.id }}"><input type="hidden" name="action" value="toggle_teacher"><button class="button coord-btn {% if managed_user.is_teacher %}secondary{% endif %}"
+                                                                                                                                                                                                                                                                                                                                                                                         type="submit">{% if managed_user.is_teacher %}Снять права преподавателя{% else %}Назначить преподавателем{% endif %}</button></form>
+          </div>
+        {% endif %}
+      </section>
+    {% empty %}
+      <section class="card">
+        <h2>Пользователи не найдены</h2>
+        <p class="muted">Попробуй изменить поисковый запрос или сбросить фильтр роли.</p>
+      </section>
+    {% endfor %}
+  </div>
+  {% if managed_users.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Страницы списка пользователей">
+      {% if managed_users.has_previous %}
+        <a class="button secondary"
+           href="?page={{ managed_users.previous_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if role %}&role={{ role }}{% endif %}">← Назад</a>
+      {% endif %}
+      <span class="muted">Страница {{ managed_users.number }} из {{ managed_users.paginator.num_pages }}</span>
+      {% if managed_users.has_next %}
+        <a class="button secondary"
+           href="?page={{ managed_users.next_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if role %}&role={{ role }}{% endif %}">Вперёд →</a>
+      {% endif %}
+    </nav>
   {% endif %}
-  <span class="muted">Страница {{ managed_users.number }} из {{ managed_users.paginator.num_pages }}</span>
-  {% if managed_users.has_next %}
-  <a class="button secondary" href="?page={{ managed_users.next_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}{% if role %}&role={{ role }}{% endif %}">Вперёд →</a>
-  {% endif %}
-</nav>
-{% endif %}
 {% endblock %}

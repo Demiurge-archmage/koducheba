@@ -6,9 +6,15 @@ from learning.models import GroupInvitation, Module, SiteNotification, StudyGrou
 
 class GroupInvitationWorkflowTests(TestCase):
     def setUp(self):
-        self.teacher = User.objects.create_user(username="teacher_inv", password="safe-password-123", full_name="Teacher One", is_teacher=True)
-        self.teacher_two = User.objects.create_user(username="teacher_two", password="safe-password-123", full_name="Teacher Two", is_teacher=True)
-        self.student = User.objects.create_user(username="student_inv", password="safe-password-123", full_name="Student One")
+        self.teacher = User.objects.create_user(
+            username="teacher_inv", password="safe-password-123", full_name="Teacher One", is_teacher=True
+        )
+        self.teacher_two = User.objects.create_user(
+            username="teacher_two", password="safe-password-123", full_name="Teacher Two", is_teacher=True
+        )
+        self.student = User.objects.create_user(
+            username="student_inv", password="safe-password-123", full_name="Student One"
+        )
         self.group = StudyGroup.objects.create(name="Group A", teacher=self.teacher)
         self.group_two = StudyGroup.objects.create(name="Group B", teacher=self.teacher_two)
 
@@ -19,36 +25,67 @@ class GroupInvitationWorkflowTests(TestCase):
         self.assertFalse(self.group.students.filter(pk=self.student.pk).exists())
         invitation = GroupInvitation.objects.get(group=self.group, student=self.student)
         self.assertEqual(invitation.status, GroupInvitation.STATUS_PENDING)
-        self.assertTrue(SiteNotification.objects.filter(recipient=self.student, invitation=invitation, notification_type=SiteNotification.TYPE_GROUP_INVITATION).exists())
+        self.assertTrue(
+            SiteNotification.objects.filter(
+                recipient=self.student, invitation=invitation, notification_type=SiteNotification.TYPE_GROUP_INVITATION
+            ).exists()
+        )
 
     def test_student_can_accept_invitations_to_multiple_teachers_groups(self):
         for group, teacher in ((self.group, self.teacher), (self.group_two, self.teacher_two)):
             invitation = GroupInvitation.objects.create(group=group, student=self.student, invited_by=teacher)
-            SiteNotification.objects.create(recipient=self.student, actor=teacher, group=group, invitation=invitation, notification_type=SiteNotification.TYPE_GROUP_INVITATION, message="Invitation")
+            SiteNotification.objects.create(
+                recipient=self.student,
+                actor=teacher,
+                group=group,
+                invitation=invitation,
+                notification_type=SiteNotification.TYPE_GROUP_INVITATION,
+                message="Invitation",
+            )
             self.client.force_login(self.student)
-            response = self.client.post(reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "accept"})
+            response = self.client.post(
+                reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "accept"}
+            )
             self.assertEqual(response.status_code, 302)
             self.assertTrue(group.students.filter(pk=self.student.pk).exists())
             self.assertEqual(invitation.__class__.objects.get(pk=invitation.pk).status, GroupInvitation.STATUS_ACCEPTED)
         self.assertEqual(self.student.student_groups.count(), 2)
-        self.assertTrue(SiteNotification.objects.filter(recipient=self.teacher, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE).exists())
-        self.assertTrue(SiteNotification.objects.filter(recipient=self.teacher_two, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE).exists())
+        self.assertTrue(
+            SiteNotification.objects.filter(
+                recipient=self.teacher, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE
+            ).exists()
+        )
+        self.assertTrue(
+            SiteNotification.objects.filter(
+                recipient=self.teacher_two, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE
+            ).exists()
+        )
 
     def test_rejection_does_not_add_student_and_notifies_teacher(self):
         invitation = GroupInvitation.objects.create(group=self.group, student=self.student, invited_by=self.teacher)
         self.client.force_login(self.student)
-        response = self.client.post(reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "reject"})
+        response = self.client.post(
+            reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "reject"}
+        )
         self.assertEqual(response.status_code, 302)
         invitation.refresh_from_db()
         self.assertEqual(invitation.status, GroupInvitation.STATUS_REJECTED)
         self.assertFalse(self.group.students.filter(pk=self.student.pk).exists())
-        self.assertTrue(SiteNotification.objects.filter(recipient=self.teacher, invitation=invitation, notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE).exists())
+        self.assertTrue(
+            SiteNotification.objects.filter(
+                recipient=self.teacher,
+                invitation=invitation,
+                notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE,
+            ).exists()
+        )
 
     def test_other_student_cannot_respond_to_invitation(self):
         other = User.objects.create_user(username="other_student", password="safe-password-123", full_name="Other")
         invitation = GroupInvitation.objects.create(group=self.group, student=self.student, invited_by=self.teacher)
         self.client.force_login(other)
-        response = self.client.post(reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "accept"})
+        response = self.client.post(
+            reverse("respond_to_group_invitation", args=[invitation.pk]), {"response": "accept"}
+        )
         self.assertEqual(response.status_code, 404)
         self.assertFalse(self.group.students.filter(pk=other.pk).exists())
 
@@ -69,7 +106,9 @@ class GroupInvitationWorkflowTests(TestCase):
 
     def test_notification_inbox_is_private_and_mark_all_read_works(self):
         notification = SiteNotification.objects.create(
-            recipient=self.student, actor=self.teacher, group=self.group,
+            recipient=self.student,
+            actor=self.teacher,
+            group=self.group,
             notification_type=SiteNotification.TYPE_GROUP_INVITATION_RESPONSE,
             message="Test notification",
         )
@@ -95,12 +134,16 @@ class StudentSearchTests(TestCase):
     """Поиск учеников для приглашения в группу: ранжирование и исключения на уровне БД."""
 
     def setUp(self):
-        self.teacher = User.objects.create_user(username="search_teacher", password="safe-password-123", full_name="Search Teacher", is_teacher=True)
+        self.teacher = User.objects.create_user(
+            username="search_teacher", password="safe-password-123", full_name="Search Teacher", is_teacher=True
+        )
         self.group = StudyGroup.objects.create(name="Search Group", teacher=self.teacher)
         self.ivan = User.objects.create_user(username="ivan@example.com", password="x", full_name="иван петров")
         self.ivanova = User.objects.create_user(username="ivanova@example.com", password="x", full_name="мария иванова")
         self.petr = User.objects.create_user(username="petr@example.com", password="x", full_name="пётр сидоров")
-        self.other_teacher = User.objects.create_user(username="search_other_t", password="x", full_name="Other Teacher", is_teacher=True)
+        self.other_teacher = User.objects.create_user(
+            username="search_other_t", password="x", full_name="Other Teacher", is_teacher=True
+        )
 
     def search(self, query):
         from learning.services.students import search_students_for_group

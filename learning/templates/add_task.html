@@ -2,25 +2,23 @@
 {% load static %}
 {% block title %}Добавить задачу — КодУчёба{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="{% static 'learning/css/task_form.css' %}">
+  <link rel="stylesheet" href="{% static 'learning/css/task_form.css' %}">
 {% endblock %}
 {% block content %}
-<div class="narrow">
+  <div class="narrow">
     <a href="{% url 'view_module' module.id %}" class="muted back-link">← Вернуться к модулю</a>
     <section class="card hero-card page-hero">
-        <div class="eyebrow">Конструктор курса</div>
-        <h1 class="page-title-sm">Добавление задачи</h1>
-        <p class="muted mb-0">Модуль: <strong>{{ module.title }}</strong></p>
+      <div class="eyebrow">Конструктор курса</div>
+      <h1 class="page-title-sm">Добавление задачи</h1>
+      <p class="muted mb-0">Модуль: <strong>{{ module.title }}</strong></p>
     </section>
-
     {% include "_task_help.html" %}
-
     <section class="card">
-        {% with submit_label="Добавить задачу →" %}
+      {% with submit_label="Добавить задачу →" %}
         {% url 'view_module' module.id as cancel_url %}
         {% include "_task_form_fields.html" %}
-        {% endwith %}
+      {% endwith %}
     </section>
-</div>
-<script src="{% static 'learning/js/task_form.js' %}"></script>
+  </div>
+  <script src="{% static 'learning/js/task_form.js' %}"></script>
 {% endblock %}

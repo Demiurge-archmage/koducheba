@@ -2,7 +2,6 @@ from django.urls import path
 
 from . import views
 
-
 urlpatterns = [
     path("", views.index, name="index"),
     path("register", views.register, name="register"),
@@ -15,8 +14,11 @@ urlpatterns = [
     path("logout", views.logout_view, name="logout"),
     path("set-theme", views.set_theme, name="set_theme"),
     path("notifications", views.notifications, name="notifications"),
-    path("group-invitations/<int:invitation_id>/respond", views.respond_to_group_invitation, name="respond_to_group_invitation"),
-
+    path(
+        "group-invitations/<int:invitation_id>/respond",
+        views.respond_to_group_invitation,
+        name="respond_to_group_invitation",
+    ),
     path("dashboard", views.dashboard, name="dashboard"),
     path(
         "module/<int:module_id>",
@@ -28,13 +30,11 @@ urlpatterns = [
         views.task_editor,
         name="task_editor",
     ),
-
     path("check_code", views.check_code, name="check_code"),
     path("submissions/<int:submission_id>", views.submission_status, name="submission_status"),
     path("save_code", views.save_code, name="save_code"),
     path("reset_code", views.reset_code, name="reset_code"),
     path("task/<int:task_id>/quiz", views.submit_quiz, name="submit_quiz"),
-
     path(
         "create_module",
         views.create_module,
@@ -51,10 +51,18 @@ urlpatterns = [
     path("groups", views.study_groups, name="study_groups"),
     path("groups/<int:group_id>", views.study_group_detail, name="study_group_detail"),
     path("groups/<int:group_id>/progress", views.group_progress, name="group_progress"),
-    path("groups/<int:group_id>/tasks/<int:task_id>/students/<int:student_id>/comment", views.save_task_comment, name="save_task_comment"),
+    path(
+        "groups/<int:group_id>/tasks/<int:task_id>/students/<int:student_id>/comment",
+        views.save_task_comment,
+        name="save_task_comment",
+    ),
     path("groups/<int:group_id>/students/search", views.search_students_for_group, name="search_students_for_group"),
     path("groups/<int:group_id>/students/add", views.add_student_to_group, name="add_student_to_group"),
-    path("groups/<int:group_id>/students/<int:user_id>/remove", views.remove_student_from_group, name="remove_student_from_group"),
+    path(
+        "groups/<int:group_id>/students/<int:user_id>/remove",
+        views.remove_student_from_group,
+        name="remove_student_from_group",
+    ),
     path("groups/<int:group_id>/delete", views.delete_study_group, name="delete_study_group"),
     path("module/<int:module_id>/edit", views.edit_module, name="edit_module"),
     path("module/<int:module_id>/delete", views.delete_module, name="delete_module"),

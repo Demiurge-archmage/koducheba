@@ -52,13 +52,18 @@ class TaskForm:
         self._check(
             "tests",
             lambda: content.parse_task_tests(
-                data.get("test_cases_json", ""), self.cleaned.get("execution_mode", execution_mode),
+                data.get("test_cases_json", ""),
+                self.cleaned.get("execution_mode", execution_mode),
                 data.get("expected_output", ""),
             ),
             None,
         )
         self._check("quiz_questions", lambda: content.parse_quiz_questions(data.get("quiz_json", "")), None)
-        self._check("function_parameters", lambda: content.parse_function_parameters(data.get("function_parameters", "[]")), None)
+        self._check(
+            "function_parameters",
+            lambda: content.parse_function_parameters(data.get("function_parameters", "[]")),
+            None,
+        )
 
         self.cleaned.setdefault("title", title)
         self.cleaned.setdefault("description", description)
@@ -77,8 +82,15 @@ class TaskForm:
     def apply_to(self, task):
         """Записывает очищенные поля в существующую задачу (без сохранения)."""
         for field in (
-            "title", "description", "examples", "execution_mode", "function_name",
-            "function_parameters", "return_type", "feedback_mode", "allowed_languages",
+            "title",
+            "description",
+            "examples",
+            "execution_mode",
+            "function_name",
+            "function_parameters",
+            "return_type",
+            "feedback_mode",
+            "allowed_languages",
         ):
             setattr(task, field, self.cleaned[field])
         return task

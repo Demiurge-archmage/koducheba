@@ -1,4 +1,5 @@
 from django import template
+
 from learning.models import SiteNotification
 
 register = template.Library()

@@ -1,5 +1,7 @@
 """Private HTTP service that runs one restricted Docker sandbox per submission."""
+
 import base64
+import contextlib
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,10 +12,8 @@ from docker.errors import DockerException
 # execute.py — единый источник списка языков; в контейнере сервис запускается
 # скриптом из того же каталога (/app), в тестах импортируется как пакет runner.
 if __package__:
-    from .execute import SUPPORTED as SUPPORTED_LANGUAGES
     from . import contract
 else:
-    from execute import SUPPORTED as SUPPORTED_LANGUAGES
     import contract
 
 HOST = "0.0.0.0"
@@ -30,20 +30,24 @@ def strict_equal(actual, expected):
     if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
         return actual == expected
     if isinstance(actual, list) and isinstance(expected, list):
-        return len(actual) == len(expected) and all(strict_equal(a, b) for a, b in zip(actual, expected))
+        return len(actual) == len(expected) and all(strict_equal(a, b) for a, b in zip(actual, expected, strict=True))
     if isinstance(actual, dict) and isinstance(expected, dict):
         return actual.keys() == expected.keys() and all(strict_equal(actual[key], expected[key]) for key in actual)
     return type(actual) is type(expected) and actual == expected
 
 
 def matches_return_type(value, expected_type):
-    if expected_type == "any": return True
-    if expected_type == "number": return isinstance(value, (int, float)) and not isinstance(value, bool)
-    if expected_type == "string": return isinstance(value, str)
-    if expected_type == "boolean": return isinstance(value, bool)
-    if expected_type == "array": return isinstance(value, list)
-    if expected_type == "object": return isinstance(value, dict)
-    if expected_type == "null": return value is None
+    checks = {
+        "any": lambda: True,
+        "number": lambda: isinstance(value, (int, float)) and not isinstance(value, bool),
+        "string": lambda: isinstance(value, str),
+        "boolean": lambda: isinstance(value, bool),
+        "array": lambda: isinstance(value, list),
+        "object": lambda: isinstance(value, dict),
+        "null": lambda: value is None,
+    }
+    if expected_type in checks:
+        return checks[expected_type]()
     return False
 
 
@@ -68,10 +72,12 @@ def execute_submission(data):
             "execution_mode": data["execution_mode"],
             "function_name": data.get("function_name", ""),
             "return_type": data.get("return_type", "any"),
-            "tests": [{
-                "input_data": test.get("input_data", "" if data["execution_mode"] == "program" else []),
-                "expected_value": test.get("expected_value"),
-            }],
+            "tests": [
+                {
+                    "input_data": test.get("input_data", "" if data["execution_mode"] == "program" else []),
+                    "expected_value": test.get("expected_value"),
+                }
+            ],
         }
         container = None
         try:
@@ -81,7 +87,11 @@ def execute_submission(data):
                 stdin_open=False,
                 tty=False,
                 detach=True,
-                environment={"PAYLOAD_B64": base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("ascii")},
+                environment={
+                    "PAYLOAD_B64": base64.b64encode(json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode(
+                        "ascii"
+                    )
+                },
                 network_disabled=True,
                 read_only=True,
                 user="10001:10001",
@@ -99,7 +109,12 @@ def execute_submission(data):
             exit_info = container.wait(timeout=20)
             logs = container.logs(stdout=True, stderr=True, tail=1).decode("utf-8", "replace")
             if exit_info.get("StatusCode", 1) != 0:
-                result = {"passed": False, "expected": test.get("expected_value"), "output": logs[-MAX_BODY:] or "Sandbox failed", "runtime_error": True}
+                result = {
+                    "passed": False,
+                    "expected": test.get("expected_value"),
+                    "output": logs[-MAX_BODY:] or "Sandbox failed",
+                    "runtime_error": True,
+                }
             else:
                 try:
                     parsed = json.loads(logs.strip().splitlines()[-1])
@@ -108,23 +123,40 @@ def execute_submission(data):
                     result = dict(raw)
                     result.update({"expected": expected, "passed": check_passed(data, raw, expected)})
                 except (ValueError, IndexError, AttributeError, TypeError):
-                    result = {"passed": False, "expected": test.get("expected_value"), "output": "Не удалось разобрать результат выполнения.", "runtime_error": True}
+                    result = {
+                        "passed": False,
+                        "expected": test.get("expected_value"),
+                        "output": "Не удалось разобрать результат выполнения.",
+                        "runtime_error": True,
+                    }
             results.append(result)
             # Compilation errors are deterministic for this submission; avoid compiling
             # the same invalid source for every remaining test.
             output = str(result.get("output", ""))
             if "Ошибка компиляции" in output or "Компиляция " in output and "превысила лимит" in output:
-                for remaining in tests[index + 1:]:
-                    results.append({"passed": False, "expected": remaining.get("expected_value"), "output": output, "runtime_error": True})
+                for remaining in tests[index + 1 :]:
+                    results.append(
+                        {
+                            "passed": False,
+                            "expected": remaining.get("expected_value"),
+                            "output": output,
+                            "runtime_error": True,
+                        }
+                    )
                 break
         except Exception as exc:
-            results.append({"passed": False, "expected": test.get("expected_value"), "output": f"Ошибка песочницы: {str(exc)[:500]}", "runtime_error": True})
+            results.append(
+                {
+                    "passed": False,
+                    "expected": test.get("expected_value"),
+                    "output": f"Ошибка песочницы: {str(exc)[:500]}",
+                    "runtime_error": True,
+                }
+            )
         finally:
             if container is not None:
-                try:
+                with contextlib.suppress(DockerException):
                     container.remove(force=True, v=True)
-                except DockerException:
-                    pass
     return results
 
 

@@ -10,3 +10,5 @@ staticfiles/
 dist/
 koducheba-hosting.zip
 koducheba-hosting/
+.tools-venv/
+.test-venv/

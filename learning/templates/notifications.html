@@ -1,28 +1,34 @@
 {% extends "base.html" %}
 {% block title %}Уведомления — КодУчёба{% endblock %}
 {% block content %}
-<section class="card hero-card page-hero">
-    <div class="eyebrow">Центр уведомлений</div><h1 class="page-title-sm">Уведомления</h1>
+  <section class="card hero-card page-hero">
+    <div class="eyebrow">Центр уведомлений</div>
+    <h1 class="page-title-sm">Уведомления</h1>
     <p class="muted">Здесь отображаются приглашения в группы, ответы учеников, новые назначения и комментарии преподавателя. Новые уведомления автоматически отмечаются прочитанными при открытии этой страницы.</p>
     {% if notifications %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="mark_all_read"><button class="button secondary" type="submit">Отметить все прочитанными</button></form>{% endif %}
-</section>
-{% for notification in notifications %}
-<article class="card mb-md">
-    <div class="eyebrow">{% if notification.notification_type == 'group_invitation' %}Приглашение в группу{% elif notification.notification_type == 'group_invitation_response' %}Ответ на приглашение{% elif notification.notification_type == 'assignment' %}Новое назначение{% else %}Комментарий преподавателя{% endif %} · {{ notification.created_at|date:"d.m.Y H:i" }}{% if notification.id in fresh_ids %} · <span class="status pending">Новое</span>{% endif %}</div>
-    <p class="mt-sm">{{ notification.message }}</p>
-    {% if notification.notification_type == 'group_invitation' and notification.invitation and notification.invitation.status == 'pending' %}
-    <div class="actions">
-        <form method="post" action="{% url 'respond_to_group_invitation' notification.invitation_id %}">{% csrf_token %}<input type="hidden" name="response" value="accept"><button class="button" type="submit">Принять приглашение</button></form>
-        <form method="post" action="{% url 'respond_to_group_invitation' notification.invitation_id %}">{% csrf_token %}<input type="hidden" name="response" value="reject"><button class="button secondary" type="submit">Отклонить</button></form>
-    </div>
-    {% elif notification.notification_type == 'group_invitation' and notification.invitation %}
-    <p class="muted">Статус: {% if notification.invitation.status == 'accepted' %}принято{% elif notification.invitation.status == 'rejected' %}отклонено{% else %}ожидает ответа{% endif %}</p>
-    {% endif %}
-    {% if notification.task %}
-    <div class="actions"><a class="button secondary" href="{% url 'task_editor' notification.task_id %}">Открыть задачу →</a></div>
-    {% endif %}
-</article>
-{% empty %}
-<section class="card"><p class="muted">Пока нет уведомлений.</p></section>
-{% endfor %}
+  </section>
+  {% for notification in notifications %}
+    <article class="card mb-md">
+      <div class="eyebrow">{% if notification.notification_type == "group_invitation" %}Приглашение в группу{% elif notification.notification_type == "group_invitation_response" %}Ответ на приглашение{% elif notification.notification_type == "assignment" %}Новое назначение{% else %}Комментарий преподавателя{% endif %} · {{ notification.created_at|date:"d.m.Y H:i" }}{% if notification.id in fresh_ids %} · <span class="status pending">Новое</span>{% endif %}</div>
+      <p class="mt-sm">{{ notification.message }}</p>
+      {% if notification.notification_type == "group_invitation" and notification.invitation and notification.invitation.status == "pending" %}
+        <div class="actions">
+          <form method="post"
+                action="{% url 'respond_to_group_invitation' notification.invitation_id %}">{% csrf_token %}<input type="hidden" name="response" value="accept"><button class="button" type="submit">Принять приглашение</button></form>
+          <form method="post"
+                action="{% url 'respond_to_group_invitation' notification.invitation_id %}">{% csrf_token %}<input type="hidden" name="response" value="reject"><button class="button secondary" type="submit">Отклонить</button></form>
+        </div>
+      {% elif notification.notification_type == "group_invitation" and notification.invitation %}
+        <p class="muted">Статус: {% if notification.invitation.status == "accepted" %}принято{% elif notification.invitation.status == "rejected" %}отклонено{% else %}ожидает ответа{% endif %}</p>
+      {% endif %}
+      {% if notification.task %}
+        <div class="actions"><a class="button secondary"
+                                href="{% url 'task_editor' notification.task_id %}">Открыть задачу →</a></div>
+      {% endif %}
+    </article>
+  {% empty %}
+    <section class="card">
+      <p class="muted">Пока нет уведомлений.</p>
+    </section>
+  {% endfor %}
 {% endblock %}

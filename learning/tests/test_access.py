@@ -33,20 +33,32 @@ class TeacherCoordinatorTests(TestCase):
 
 class GroupContentAccessTests(TestCase):
     def setUp(self):
-        self.teacher = User.objects.create_user(username="content-teacher", password="safe-password-123", full_name="Teacher", is_teacher=True)
-        self.student_a = User.objects.create_user(username="group-a-student", password="safe-password-123", full_name="Student A")
-        self.student_b = User.objects.create_user(username="group-b-student", password="safe-password-123", full_name="Student B")
+        self.teacher = User.objects.create_user(
+            username="content-teacher", password="safe-password-123", full_name="Teacher", is_teacher=True
+        )
+        self.student_a = User.objects.create_user(
+            username="group-a-student", password="safe-password-123", full_name="Student A"
+        )
+        self.student_b = User.objects.create_user(
+            username="group-b-student", password="safe-password-123", full_name="Student B"
+        )
         self.group_a = StudyGroup.objects.create(name="Group A", teacher=self.teacher)
         self.group_b = StudyGroup.objects.create(name="Group B", teacher=self.teacher)
         self.group_a.students.add(self.student_a)
         self.group_b.students.add(self.student_b)
         self.module = Module.objects.create(title="Assigned module", created_by=self.teacher)
         self.module.groups.add(self.group_a)
-        self.task_in_module = Task.objects.create(title="Inherited task", description="Task", module=self.module, allowed_languages=["python"])
-        self.task_override = Task.objects.create(title="Only group B", description="Task", module=self.module, allowed_languages=["python"])
+        self.task_in_module = Task.objects.create(
+            title="Inherited task", description="Task", module=self.module, allowed_languages=["python"]
+        )
+        self.task_override = Task.objects.create(
+            title="Only group B", description="Task", module=self.module, allowed_languages=["python"]
+        )
         self.task_override.groups.add(self.group_b)
         self.unassigned_module = Module.objects.create(title="Private module", created_by=self.teacher)
-        self.unassigned_task = Task.objects.create(title="Private task", description="Task", module=self.unassigned_module, allowed_languages=["python"])
+        self.unassigned_task = Task.objects.create(
+            title="Private task", description="Task", module=self.unassigned_module, allowed_languages=["python"]
+        )
 
     def test_student_sees_only_assigned_modules_and_tasks(self):
         self.client.force_login(self.student_a)

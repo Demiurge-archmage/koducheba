@@ -1,89 +1,101 @@
 {% extends "base.html" %}
 {% load static %}
 {% load notification_tags %}
-
 {% block title %}Успеваемость — {{ group.name }} — КодУчёба{% endblock %}
-
 {% block head %}
-<link rel="stylesheet" href="{% static 'learning/css/group_progress.css' %}">
+  <link rel="stylesheet"
+        href="{% static 'learning/css/group_progress.css' %}">
 {% endblock %}
-
 {% block content %}
-<div class="actions mt-0 mb-lg"><a class="button secondary" href="{% url 'study_group_detail' group.id %}">← Управление группой</a></div>
-
-<section class="card hero-card page-hero">
+  <div class="actions mt-0 mb-lg"><a class="button secondary"
+                                     href="{% url 'study_group_detail' group.id %}">← Управление группой</a></div>
+  <section class="card hero-card page-hero">
     <div class="eyebrow">Успеваемость</div>
     <h1 class="page-title-sm">{{ group.name }}</h1>
     <p class="muted mb-0">Кто решил, кто застрял и сколько попыток уходит на каждую задачу. Комментарий, оставленный здесь, ученик увидит на странице задачи и получит письмо.</p>
-</section>
-
-{% if stuck_students %}
-<section class="card page-hero card-warning">
-    <div class="eyebrow">Требуют внимания</div>
-    <h2 class="section-title">Застрявшие ученики</h2>
-    <p class="muted">Есть отправки, но ни одной выполненной задачи:</p>
-    <div class="chip-row">
-    {% for student in stuck_students %}
-    <span class="status pending">{{ student.full_name|default:student.username }}</span>
-    {% endfor %}
-    </div>
-</section>
-{% endif %}
-
-<section class="card page-hero">
+  </section>
+  {% if stuck_students %}
+    <section class="card page-hero card-warning">
+      <div class="eyebrow">Требуют внимания</div>
+      <h2 class="section-title">Застрявшие ученики</h2>
+      <p class="muted">Есть отправки, но ни одной выполненной задачи:</p>
+      <div class="chip-row">
+        {% for student in stuck_students %}
+          <span class="status pending">{{ student.full_name|default:student.username }}</span>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+  <section class="card page-hero">
     <div class="section-heading mb-md">
-        <div><h2>Ученики × задачи</h2></div>
-        <p class="muted mt-0">✓ — выполнено · число — попытки отправки</p>
+      <div>
+        <h2>Ученики × задачи</h2>
+      </div>
+      <p class="muted mt-0">✓ — выполнено · число — попытки отправки</p>
     </div>
     {% if tasks %}
-    <div class="progress-table-wrapper">
+      <div class="progress-table-wrapper">
         <table class="progress-table">
-            <thead>
-                <tr>
-                    <th class="student-cell">Ученик</th>
-                    {% for item in task_stats %}
-                    <th title="Модуль: {{ item.task.module.title }}">{{ forloop.counter }}. {{ item.task.title|truncatechars:24 }}<br>
-                        <span class="th-sub">решили {{ item.solved }}/{{ matrix|length }} · ср. {{ item.avg_attempts|floatformat:1 }} поп.</span>
-                    </th>
-                    {% endfor %}
-                    <th>Всего</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in matrix %}
-                <tr>
-                    <td class="student-cell"><strong>{{ row.student.full_name|default:row.student.username }}</strong></td>
-                    {% for cell in row.cells %}
-                    <td>
-                        {% if cell.done %}
-                            <span class="status done">✓</span>
-                        {% elif cell.attempts %}
-                            <span class="status pending">в работе</span>
-                        {% else %}
-                            <span class="muted">—</span>
-                        {% endif %}
-                        <span class="cell-attempts">{{ cell.attempts }} поп.</span>
-                        <button type="button" class="small-button" data-comment-toggle="comment-{{ cell.task.id }}-{{ row.student.id }}" title="{% if cell.comment %}Изменить{% else %}Добавить{% endif %} комментарий для ученика">💬</button>
-                        {% if cell.comment %}
-                        <div class="comment-view">{{ cell.comment.text|truncatechars:80 }}</div>
-                        {% endif %}
-                        <form method="post" action="{% url 'save_task_comment' group.id cell.task.id row.student.id %}" id="comment-{{ cell.task.id }}-{{ row.student.id }}" class="comment-form" hidden>
-                            {% csrf_token %}
-                            <textarea name="text" maxlength="2000" placeholder="Подсказка или разбор ошибки для ученика">{{ cell.comment.text|default:"" }}</textarea>
-                            <button class="small-button" type="submit">Сохранить комментарий</button>
-                        </form>
-                    </td>
-                    {% endfor %}
-                    <td><strong>{{ row.completed }}/{{ tasks|length }}</strong><br><span class="cell-attempts">{{ row.attempts }} поп.</span></td>
-                </tr>
+          <thead>
+            <tr>
+              <th class="student-cell">Ученик</th>
+              {% for item in task_stats %}
+                <th title="Модуль: {{ item.task.module.title }}">
+                  {{ forloop.counter }}. {{ item.task.title|truncatechars:24 }}
+                  <br>
+                  <span class="th-sub">решили {{ item.solved }}/{{ matrix|length }} · ср. {{ item.avg_attempts|floatformat:1 }} поп.</span>
+                </th>
+              {% endfor %}
+              <th>Всего</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in matrix %}
+              <tr>
+                <td class="student-cell"><strong>{{ row.student.full_name|default:row.student.username }}</strong></td>
+                {% for cell in row.cells %}
+                  <td>
+                    {% if cell.done %}
+                      <span class="status done">✓</span>
+                    {% elif cell.attempts %}
+                      <span class="status pending">в работе</span>
+                    {% else %}
+                      <span class="muted">—</span>
+                    {% endif %}
+                    <span class="cell-attempts">{{ cell.attempts }} поп.</span>
+                    <button type="button"
+                            class="small-button"
+                            data-comment-toggle="comment-{{ cell.task.id }}-{{ row.student.id }}"
+                            title="{% if cell.comment %}Изменить{% else %}Добавить{% endif %} комментарий для ученика">💬</button>
+                    {% if cell.comment %}
+                      <div class="comment-view">{{ cell.comment.text|truncatechars:80 }}</div>
+                    {% endif %}
+                    <form method="post"
+                          action="{% url 'save_task_comment' group.id cell.task.id row.student.id %}"
+                          id="comment-{{ cell.task.id }}-{{ row.student.id }}"
+                          class="comment-form"
+                          hidden>
+                      {% csrf_token %}
+                      <textarea name="text"
+                                maxlength="2000"
+                                placeholder="Подсказка или разбор ошибки для ученика">{{ cell.comment.text|default:"" }}</textarea>
+                      <button class="small-button" type="submit">Сохранить комментарий</button>
+                    </form>
+                  </td>
                 {% endfor %}
-            </tbody>
+                <td>
+                  <strong>{{ row.completed }}/{{ tasks|length }}</strong>
+                  <br>
+                  <span class="cell-attempts">{{ row.attempts }} поп.</span>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
         </table>
-    </div>
+      </div>
     {% else %}
-    <p class="muted">Группе пока не назначены модули или задачи — назначьте их на странице управления группой.</p>
+      <p class="muted">Группе пока не назначены модули или задачи — назначьте их на странице управления группой.</p>
     {% endif %}
-</section>
-
-<script src="{% static 'learning/js/group_progress.js' %}"></script>
+  </section>
+  <script src="{% static 'learning/js/group_progress.js' %}"></script>
 {% endblock %}
