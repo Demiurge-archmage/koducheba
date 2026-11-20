@@ -61,7 +61,10 @@ learning/            приложение Django
   selectors.py       видимые модули/задачи, статистика ученика
   models.py, emails.py, tasks.py (Celery), шаблоны, тема оформления
 learning_project/    настройки Django, Celery, маршруты
-runner/              сервис проверки кода: Dockerfile песочницы, execute.py, HTTP-сервис
+runner/              сервис проверки кода: Dockerfile песочницы, HTTP-сервис,
+                     orchestrator execute.py, контракт API (contract.py),
+                     языковые адаптеры languages/ (python, javascript, java,
+                     csharp, cpp, rust) с шаблонами обвязок languages/templates/
 docker-compose.yml   оркестрация всех сервисов
 ```
 
@@ -78,8 +81,10 @@ docker-compose.yml   оркестрация всех сервисов
   значения ширины прогресса и высоты столбцов графика);
 - запросы к JSON API из JavaScript — общий помощник `js/core.js`
   (`window.LearningCore.apiFetch`: CSRF, JSON, единая обработка ошибок);
-- лимиты проверки — `runner/execute.py` (таймауты теста и компиляции,
+- лимиты проверки — `runner/languages/base.py` (таймауты теста и компиляции,
   размер вывода) и `runner/runner_service.py` (лимиты контейнера);
+- добавление языка в runner — новый адаптер в `runner/languages/` и строка
+  в реестре `runner/languages/__init__.py`; orchestrator менять не нужно;
 - оформление и клиентские скрипты — статические файлы в
   `learning/static/learning/` (`css/` и `js/`, один файл на страницу или
   группу страниц); шаблоны подключают их через `{% static %}`, при сборке

@@ -23,6 +23,62 @@ class ResultComparisonTests(unittest.TestCase):
         self.assertTrue(runner_service.matches_return_type(None, "any"))
 
 
+class PassedMarkingTests(unittest.TestCase):
+    """check_passed: неверный результат не проходит ни в одном режиме."""
+
+    def test_program_passed_only_on_exact_output(self):
+        data = {"execution_mode": "program"}
+        self.assertTrue(runner_service.check_passed(data, {"output": "5\n"}, "5"))
+        self.assertFalse(runner_service.check_passed(data, {"output": "6"}, "5"))
+        self.assertFalse(runner_service.check_passed(data, {"output": 5}, "5"))
+
+    def test_function_passed_only_on_matching_value_and_type(self):
+        data = {"execution_mode": "function", "return_type": "number"}
+        self.assertTrue(runner_service.check_passed(data, {"output": 5}, 5))
+        self.assertFalse(runner_service.check_passed(data, {"output": 6}, 5))
+        self.assertFalse(runner_service.check_passed(data, {"output": "5"}, 5))
+
+    def test_runtime_error_never_passes(self):
+        self.assertFalse(runner_service.check_passed({"execution_mode": "program"}, {"output": "5", "runtime_error": True}, "5"))
+        self.assertFalse(runner_service.check_passed({"execution_mode": "function"}, {"output": 5, "runtime_error": True}, 5))
+
+
+class ContractValidationTests(unittest.TestCase):
+    def valid_payload(self):
+        return {
+            "code": "print(1)",
+            "language": "python",
+            "execution_mode": "program",
+            "tests": [{"input_data": "", "expected_value": "1"}],
+        }
+
+    def test_valid_request_passes(self):
+        payload = self.valid_payload()
+        self.assertIs(runner_service.contract.validate_request(payload), payload)
+
+    def test_language_and_mode_are_whitelisted(self):
+        with self.assertRaises(ValueError):
+            runner_service.contract.validate_request({**self.valid_payload(), "language": "ruby"})
+        with self.assertRaises(ValueError):
+            runner_service.contract.validate_request({**self.valid_payload(), "execution_mode": "eval"})
+
+    def test_function_mode_requires_valid_function_name(self):
+        payload = {**self.valid_payload(), "execution_mode": "function", "function_name": "add"}
+        runner_service.contract.validate_request(payload)
+        with self.assertRaises(ValueError):
+            runner_service.contract.validate_request({**payload, "function_name": "1bad"})
+
+    def test_limits_are_enforced(self):
+        with self.assertRaises(ValueError):
+            runner_service.contract.validate_request({**self.valid_payload(), "code": "x" * 51_000})
+        with self.assertRaises(ValueError):
+            runner_service.contract.validate_request({**self.valid_payload(), "tests": []})
+        with self.assertRaises(ValueError):
+            runner_service.contract.validate_request({**self.valid_payload(), "tests": [{"input_data": ""}] * 51})
+        with self.assertRaises(ValueError):
+            runner_service.contract.validate_request({**self.valid_payload(), "tests": [{"input_data": ""}]})
+
+
 class SandboxExecutionTests(unittest.TestCase):
     @patch.object(runner_service, "client")
     def test_each_test_uses_a_fresh_restricted_container(self, client):

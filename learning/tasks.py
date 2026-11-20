@@ -70,6 +70,8 @@ def execute_submission(self, submission_id):
         return Submission.STATUS_FAILED
 
     payload = {
+        # Контракт payload зафиксирован в runner/contract.py: менять поля
+        # нужно синхронно с валидацией сервиса.
         "code": submission.code,
         "language": submission.language,
         "execution_mode": task.execution_mode,

@@ -11,6 +11,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir --timeout 120 --retries 10 'docker>=7.1,<8.0'
 WORKDIR /app
-COPY runner_service.py execute.py ./
+COPY runner_service.py execute.py contract.py ./
+COPY languages ./languages
 EXPOSE 8081
 CMD ["python", "/app/runner_service.py"]

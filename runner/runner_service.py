@@ -2,7 +2,6 @@
 import base64
 import json
 import os
-import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import docker
@@ -12,16 +11,16 @@ from docker.errors import DockerException
 # скриптом из того же каталога (/app), в тестах импортируется как пакет runner.
 if __package__:
     from .execute import SUPPORTED as SUPPORTED_LANGUAGES
+    from . import contract
 else:
     from execute import SUPPORTED as SUPPORTED_LANGUAGES
+    import contract
 
 HOST = "0.0.0.0"
 PORT = int(os.environ.get("RUNNER_PORT", "8081"))
 TOKEN = os.environ.get("RUNNER_TOKEN", "")
 IMAGE = os.environ.get("SANDBOX_IMAGE", "code-runner:latest")
 MAX_BODY = 128 * 1024
-MAX_CODE = 50_000
-MAX_TESTS = 50
 client = docker.from_env(timeout=8)
 
 
@@ -46,6 +45,16 @@ def matches_return_type(value, expected_type):
     if expected_type == "object": return isinstance(value, dict)
     if expected_type == "null": return value is None
     return False
+
+
+def check_passed(data, raw, expected):
+    """Прохождение теста: режим «программа» сравнивает вывод, «функция» — значение и тип."""
+    if raw.get("runtime_error"):
+        return False
+    actual = raw.get("output")
+    if data["execution_mode"] == "program":
+        return isinstance(actual, str) and actual.strip() == str(expected).strip()
+    return matches_return_type(actual, data.get("return_type", "any")) and strict_equal(actual, expected)
 
 
 def execute_submission(data):
@@ -95,14 +104,9 @@ def execute_submission(data):
                 try:
                     parsed = json.loads(logs.strip().splitlines()[-1])
                     raw = parsed.get("results", [])[0]
-                    actual = raw.get("output")
                     expected = test.get("expected_value")
-                    if data["execution_mode"] == "program":
-                        passed = not raw.get("runtime_error") and isinstance(actual, str) and actual.strip() == str(expected).strip()
-                    else:
-                        passed = not raw.get("runtime_error") and matches_return_type(actual, data.get("return_type", "any")) and strict_equal(actual, expected)
                     result = dict(raw)
-                    result.update({"expected": expected, "passed": passed})
+                    result.update({"expected": expected, "passed": check_passed(data, raw, expected)})
                 except (ValueError, IndexError, AttributeError, TypeError):
                     result = {"passed": False, "expected": test.get("expected_value"), "output": "Не удалось разобрать результат выполнения.", "runtime_error": True}
             results.append(result)
@@ -162,23 +166,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(413, {"error": "request too large"})
                 return
             data = json.loads(self.rfile.read(size))
-            code, language, tests = data.get("code"), data.get("language"), data.get("tests")
-            if not isinstance(code, str) or len(code) > MAX_CODE:
-                self.send_json(400, {"error": "invalid code"})
+            try:
+                payload = contract.validate_request(data)
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
                 return
-            if language not in SUPPORTED_LANGUAGES or not isinstance(tests, list) or not 1 <= len(tests) <= MAX_TESTS:
-                self.send_json(400, {"error": "invalid language or tests"})
-                return
-            if data.get("execution_mode") not in ("program", "function"):
-                self.send_json(400, {"error": "invalid execution mode"})
-                return
-            if data["execution_mode"] == "function" and not (isinstance(data.get("function_name"), str) and re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", data["function_name"])):
-                self.send_json(400, {"error": "invalid function name"})
-                return
-            if not all(isinstance(test, dict) and "expected_value" in test for test in tests):
-                self.send_json(400, {"error": "invalid tests"})
-                return
-            results = execute_submission(data)
+            results = execute_submission(payload)
             self.send_json(200, {"results": results})
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError) as exc:
             self.send_json(400, {"error": str(exc)[:300]})
