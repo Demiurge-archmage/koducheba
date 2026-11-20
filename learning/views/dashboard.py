@@ -1,5 +1,7 @@
 """Панель управления, просмотр модуля и лента уведомлений."""
 
+import logging
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
@@ -15,6 +17,8 @@ from ..models import (
 from ..selectors import student_stats, visible_modules_for_user, visible_tasks_for_user
 from ..services.assignments import send_deadline_reminders
 
+logger = logging.getLogger(__name__)
+
 
 @login_required
 def dashboard(request):
@@ -22,7 +26,7 @@ def dashboard(request):
     try:
         send_deadline_reminders()
     except Exception:
-        pass
+        logger.exception("Не удалось отправить напоминания о дедлайнах")
 
     if request.user.is_superuser:
         modules = Module.objects.all().select_related("created_by").annotate(total_tasks=Count("tasks", distinct=True)).order_by("order", "id")

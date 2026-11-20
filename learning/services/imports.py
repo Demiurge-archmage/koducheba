@@ -1,10 +1,24 @@
-"""Импорт и экспорт учебных материалов в JSON (модуль целиком или одна задача)."""
+"""Импорт и экспорт учебных материалов в JSON (модуль целиком или одна задача).
+
+Валидация описания задачи опирается на те же правила, что и HTML-форма
+(``learning.forms.TaskForm`` и валидаторы ``learning.services.content``).
+"""
 
 import json
 import re
 
-from ..models import Task, TestCase
-from .content import save_quiz_questions, save_task_tests, validate_quiz_questions
+from ..constants import (
+    DEFAULT_ALLOWED_LANGUAGES,
+    EXECUTION_FUNCTION,
+    EXECUTION_PROGRAM,
+    FEEDBACK_DETAILED,
+    FEEDBACK_MODES,
+    FUNCTION_NAME_RE,
+    MAX_TASK_TITLE_LENGTH,
+    RETURN_TYPES,
+)
+from ..models import Task
+from .content import save_quiz_questions, save_task_tests, validate_quiz_questions, validate_test_cases
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
@@ -42,50 +56,60 @@ def validate_task_payload(task_data, *, index=None):
     task_title = task_data.get("title", "Новая задача")
     task_description = task_data.get("description", "")
     task_examples = task_data.get("examples", "")
-    test_cases = task_data.get("test_cases", [])
+    raw_test_cases = task_data.get("test_cases", [])
     task_order = task_data.get("order", index if index is not None else 0)
 
-    if not isinstance(task_title, str) or not task_title.strip() or len(task_title.strip()) > 200:
+    if not isinstance(task_title, str) or not task_title.strip() or len(task_title.strip()) > MAX_TASK_TITLE_LENGTH:
         raise ValueError(f"{where}название задачи должно содержать от 1 до 200 символов")
     if not isinstance(task_description, str) or not isinstance(task_examples, str):
         raise ValueError(f"{where}описание и примеры задачи должны быть текстом")
-    if not isinstance(test_cases, list) or not all(
-        isinstance(case, dict)
-        and "expected" in case
-        and isinstance(case["expected"], (str, int, float, bool, list, dict, type(None)))
-        for case in test_cases
-    ):
-        raise ValueError(f"{where}test_cases должен быть списком тестов с JSON-полем expected")
     if not isinstance(task_order, int) or isinstance(task_order, bool):
         raise ValueError(f"{where}порядок задачи должен быть целым числом")
 
-    execution_mode = task_data.get("execution_mode", Task.EXECUTION_PROGRAM)
-    allowed_languages = task_data.get("allowed_languages", ["python", "javascript", "csharp", "java", "cpp", "rust"])
+    execution_mode = task_data.get("execution_mode", EXECUTION_PROGRAM)
+    allowed_languages = task_data.get("allowed_languages", list(DEFAULT_ALLOWED_LANGUAGES))
     function_name = task_data.get("function_name", "")
     function_parameters = task_data.get("function_parameters", [])
     return_type = task_data.get("return_type", "any")
-    feedback_mode = task_data.get("feedback_mode", Task.FEEDBACK_DETAILED)
+    feedback_mode = task_data.get("feedback_mode", FEEDBACK_DETAILED)
     quiz_questions = task_data.get("quiz_questions", [])
-    if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
+
+    if execution_mode not in (EXECUTION_PROGRAM, EXECUTION_FUNCTION):
         raise ValueError(f"{where}execution_mode должен быть program или function")
-    if not isinstance(allowed_languages, list) or not allowed_languages or any(lang not in ("python", "javascript", "csharp", "java", "cpp", "rust") for lang in allowed_languages):
-        raise ValueError(f"{where}allowed_languages должен содержать один или несколько поддерживаемых языков: python, javascript, csharp, java, cpp, rust")
-    if execution_mode == Task.EXECUTION_FUNCTION and (not isinstance(function_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)):
+    if (
+        not isinstance(allowed_languages, list)
+        or not allowed_languages
+        or any(lang not in DEFAULT_ALLOWED_LANGUAGES for lang in allowed_languages)
+    ):
+        raise ValueError(f"{where}allowed_languages должен содержать один или несколько поддерживаемых языков")
+    if execution_mode == EXECUTION_FUNCTION and (
+        not isinstance(function_name, str) or not FUNCTION_NAME_RE.fullmatch(function_name)
+    ):
         raise ValueError(f"{where}для режима function требуется корректный function_name")
     if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
         raise ValueError(f"{where}function_parameters должен быть списком строк")
-    if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
+    if return_type not in RETURN_TYPES:
         raise ValueError(f"{where}недопустимый return_type")
-    if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
+    if feedback_mode not in FEEDBACK_MODES:
         raise ValueError(f"{where}недопустимый feedback_mode")
-    # Бланк необязателен: пустой список означает «бланка нет», всё остальное проходит ту же валидацию, что и форма.
+
+    # Тесты и бланк проходят те же валидаторы, что и форма задачи.
+    tests = validate_test_cases(raw_test_cases, execution_mode, label=f"{where}test_cases", allow_empty=True)
+    # Бланк необязателен: пустой список означает «бланка нет».
     validated_quiz = validate_quiz_questions(quiz_questions, label=f"{where}тестовый бланк", allow_empty=True)
+
+    legacy_key = "args" if execution_mode == EXECUTION_FUNCTION else "input"
+    legacy_tests = [
+        {legacy_key: item["input_data"], "expected": item["expected_value"], "visibility": item["visibility"], "points": item["points"]}
+        for item in tests
+    ]
 
     return {
         "title": task_title.strip(),
         "description": task_description,
         "examples": task_examples,
-        "test_cases": test_cases,
+        "test_cases": legacy_tests,
+        "tests": tests,
         "order": task_order,
         "execution_mode": execution_mode,
         "allowed_languages": allowed_languages,
@@ -112,23 +136,8 @@ def create_tasks_from_payload(validated_tasks, module):
     ]
     Task.objects.bulk_create(tasks)
     for task, item in zip(tasks, validated_tasks):
-        converted = []
-        for case in item["test_cases"]:
-            if task.execution_mode == Task.EXECUTION_FUNCTION:
-                input_data = case.get("args", [])
-                if not isinstance(input_data, list):
-                    raise ValueError(f"Для функциональных тестов args должен быть списком (задача «{task.title}»)")
-            else:
-                input_data = case.get("input", "")
-                if not isinstance(input_data, str):
-                    raise ValueError(f"Для программных тестов input должен быть строкой (задача «{task.title}»)")
-            visibility = case.get("visibility", TestCase.VISIBILITY_PUBLIC)
-            points = case.get("points", 1)
-            if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN) or not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
-                raise ValueError(f"Проверьте visibility и points в тестах задачи «{task.title}»")
-            converted.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
-        if converted:
-            save_task_tests(task, converted, task.execution_mode)
+        if item["tests"]:
+            save_task_tests(task, item["tests"], task.execution_mode)
         if item["quiz_questions"]:
             save_quiz_questions(task, item["quiz_questions"])
     return tasks
@@ -140,7 +149,7 @@ def task_export_payload(task):
     test_cases = []
     for case in cases:
         item = {"expected": case.expected_value, "visibility": case.visibility, "points": case.points}
-        key = "args" if task.execution_mode == Task.EXECUTION_FUNCTION else "input"
+        key = "args" if task.execution_mode == EXECUTION_FUNCTION else "input"
         item[key] = case.input_data
         test_cases.append(item)
     if not test_cases and task.test_cases:
@@ -158,7 +167,7 @@ def task_export_payload(task):
         "order": task.order,
         "test_cases": test_cases,
     }
-    if task.execution_mode == Task.EXECUTION_FUNCTION:
+    if task.execution_mode == EXECUTION_FUNCTION:
         payload["function_name"] = task.function_name
         payload["function_parameters"] = task.function_parameters or []
     questions = list(task.quiz_questions.all())

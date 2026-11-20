@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import logging
 import secrets
 from datetime import timedelta
 
@@ -21,6 +22,8 @@ from django.views.decorators.http import require_POST
 
 from ..models import AuthEmailToken, TrustedDevice, User
 from ..ratelimit import rate_limit
+
+logger = logging.getLogger(__name__)
 
 # Email authentication helpers
 DEVICE_COOKIE = "trusted_device"
@@ -118,6 +121,7 @@ def register(request):
         messages.success(request, "Мы отправили шестизначный код на вашу почту.")
         return redirect("verify_email_code")
     except Exception:
+        logger.exception("Не удалось отправить код подтверждения регистрации")
         if user:
             user.delete()
         request.session.pop("registration_user_id", None)
@@ -258,6 +262,7 @@ def login_view(request):
     try:
         _send_auth_email(user, "Код подтверждения входа", f"Код для входа: {code}\n\nКод действует 10 минут. Если вы не пытались войти, смените пароль.")
     except Exception:
+        logger.exception("Не удалось отправить код подтверждения входа")
         challenge.delete()
         request.session.pop("email_login_challenge", None)
         request.session.pop("email_login_code_hash", None)
@@ -394,7 +399,9 @@ def profile_settings(request):
                         fail_silently=False,
                     )
                 except Exception:
-                    pass
+                    # Письмо об изменении пароля — best-effort: аккаунт уже
+                    # обновлён, не прерываем сценарий из-за сбоя SMTP.
+                    logger.exception("Не удалось отправить письмо об изменении пароля на %s", old_email)
             messages.success(request, "Данные аккаунта обновлены.")
             return redirect("profile_settings")
         if action == "revoke_device":

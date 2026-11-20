@@ -1,49 +1,137 @@
 """Проверка и сохранение содержимого задач: тесты, тестовые бланки, контексты форм.
 
-Используется формами создания/редактирования задачи; импорт JSON проходит ту же
-валидацию бланков через ``validate_quiz_questions``.
+Валидаторы здесь общие для HTML-форм (через ``learning.forms.TaskForm``) и
+импорта JSON (``learning.services.imports``): оба пути следуют одним правилам.
 """
 
 import json
 
+from ..constants import (
+    DEFAULT_ALLOWED_LANGUAGES,
+    EXECUTION_FUNCTION,
+    FEEDBACK_DETAILED,
+    FEEDBACK_MODES,
+    FUNCTION_NAME_RE,
+    MAX_FUNCTION_NAME_LENGTH,
+    MAX_QUIZ_OPTIONS,
+    MAX_QUIZ_QUESTIONS,
+    MAX_QUIZ_TEXT_LENGTH,
+    MAX_TEST_POINTS,
+    MAX_TESTS_PER_TASK,
+    MIN_QUIZ_OPTIONS,
+    MIN_TEST_POINTS,
+    RETURN_TYPES,
+    EXECUTION_MODES,
+    SUPPORTED_LANGUAGES,
+)
 from ..models import QuizQuestion, Task, TestCase
 
 
-def parse_task_tests(request, execution_mode, expected_output):
+def validate_execution_mode(value):
+    if value not in EXECUTION_MODES:
+        raise ValueError("Выбран неизвестный режим проверки.")
+    return value
+
+
+def validate_feedback_mode(value):
+    if value not in FEEDBACK_MODES:
+        raise ValueError("Выбран неизвестный режим обратной связи.")
+    return value
+
+
+def validate_return_type(value):
+    if value not in RETURN_TYPES:
+        raise ValueError("Выбран неизвестный тип результата функции.")
+    return value
+
+
+def validate_function_name(name):
+    """Корректное имя проверяемой функции (только для режима function)."""
+    if not isinstance(name, str) or not FUNCTION_NAME_RE.fullmatch(name or "") or len(name) > MAX_FUNCTION_NAME_LENGTH:
+        raise ValueError("Для режима функции укажите корректное имя функции, например sum_numbers.")
+    return name
+
+
+def parse_function_parameters(raw):
+    """Параметры функции: JSON-список строк (принимает текст или готовый список)."""
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw.strip() or "[]")
+        except json.JSONDecodeError as exc:
+            raise ValueError("Параметры функции должны быть JSON-списком строк.") from exc
+    else:
+        parsed = raw
+    if not isinstance(parsed, list) or not all(isinstance(item, str) for item in parsed):
+        raise ValueError("Параметры функции должны быть JSON-списком строк.")
+    return parsed
+
+
+def clean_allowed_languages(values):
+    """Оставляет из переданных значений поддерживаемые языки (для форм)."""
+    return [lang for lang in values if lang in SUPPORTED_LANGUAGES]
+
+
+def validate_allowed_languages(values):
+    """Строгая проверка списка языков (для импорта JSON)."""
+    if (
+        not isinstance(values, list)
+        or not values
+        or any(lang not in SUPPORTED_LANGUAGES for lang in values)
+    ):
+        raise ValueError(
+            "allowed_languages должен содержать один или несколько поддерживаемых языков: "
+            + ", ".join(SUPPORTED_LANGUAGES)
+        )
+    return list(values)
+
+
+def validate_test_cases(parsed, execution_mode, *, label="Тесты", allow_empty=False):
+    """Проверяет JSON-список тестов; возвращает нормализованные словари тестов.
+
+    label — префикс сообщений (например «Задача №3: test_cases» для импорта).
+    """
+    if not isinstance(parsed, list) or (not parsed and not allow_empty) or len(parsed) > MAX_TESTS_PER_TASK:
+        limit = f"от 0 до {MAX_TESTS_PER_TASK}" if allow_empty else f"от 1 до {MAX_TESTS_PER_TASK}"
+        raise ValueError(f"{label} должны быть JSON-списком {limit} элементов.")
+    tests = []
+    for index, case in enumerate(parsed, start=1):
+        prefix = f"{label}, тест №{index}" if label else f"Тест №{index}"
+        if not isinstance(case, dict) or "expected" not in case:
+            raise ValueError(f"{prefix}: ожидается объект с полем expected.")
+        if not isinstance(case["expected"], (str, int, float, bool, list, dict)) and case["expected"] is not None:
+            raise ValueError(f"{prefix}: expected должно быть JSON-значением (строка, число, список, объект, true/false или null).")
+        visibility = case.get("visibility", TestCase.VISIBILITY_PUBLIC)
+        if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN):
+            raise ValueError(f"{prefix}: visibility должен быть public или hidden.")
+        points = case.get("points", MIN_TEST_POINTS)
+        if not isinstance(points, int) or isinstance(points, bool) or not MIN_TEST_POINTS <= points <= MAX_TEST_POINTS:
+            raise ValueError(f"{prefix}: points должен быть целым числом от {MIN_TEST_POINTS} до {MAX_TEST_POINTS}.")
+        if execution_mode == EXECUTION_FUNCTION:
+            input_data = case.get("args", [])
+            if not isinstance(input_data, list):
+                raise ValueError(f"{prefix}: args должен быть JSON-списком аргументов функции.")
+        else:
+            input_data = case.get("input", "")
+            if not isinstance(input_data, str):
+                raise ValueError(f"{prefix}: input должен быть строкой для stdin.")
+        tests.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
+    return tests
+
+
+def parse_task_tests(raw, execution_mode, expected_output):
     """Validate teacher-authored tests; keep old expected-output forms working."""
-    raw = request.POST.get("test_cases_json", "").strip()
+    raw = (raw or "").strip()
     if not raw:
-        if execution_mode == Task.EXECUTION_FUNCTION:
+        if execution_mode == EXECUTION_FUNCTION:
             raise ValueError("Для режима функции укажите тесты в JSON.")
-        if not expected_output.strip():
+        if not (expected_output or "").strip():
             raise ValueError("Укажите ожидаемый вывод или JSON тестов.")
         return [{"input_data": "", "expected_value": expected_output.strip(), "visibility": TestCase.VISIBILITY_PUBLIC, "points": 1}]
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ValueError(f"JSON тестов содержит ошибку: {exc.msg} (позиция {exc.pos}).") from exc
-    if not isinstance(parsed, list) or not 1 <= len(parsed) <= 50:
-        raise ValueError("Тесты должны быть JSON-списком от 1 до 50 элементов.")
-    tests = []
-    for index, case in enumerate(parsed, start=1):
-        if not isinstance(case, dict) or "expected" not in case:
-            raise ValueError(f"Тест №{index}: ожидается объект с полем expected.")
-        visibility = case.get("visibility", "public")
-        if visibility not in (TestCase.VISIBILITY_PUBLIC, TestCase.VISIBILITY_HIDDEN):
-            raise ValueError(f"Тест №{index}: visibility должен быть public или hidden.")
-        points = case.get("points", 1)
-        if not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
-            raise ValueError(f"Тест №{index}: points должен быть целым числом от 1 до 100.")
-        if execution_mode == Task.EXECUTION_FUNCTION:
-            input_data = case.get("args", [])
-            if not isinstance(input_data, list):
-                raise ValueError(f"Тест №{index}: args должен быть JSON-списком аргументов функции.")
-        else:
-            input_data = case.get("input", "")
-            if not isinstance(input_data, str):
-                raise ValueError(f"Тест №{index}: input должен быть строкой для stdin.")
-        tests.append({"input_data": input_data, "expected_value": case["expected"], "visibility": visibility, "points": points})
-    return tests
+    return validate_test_cases(parsed, execution_mode)
 
 
 def save_task_tests(task, tests, execution_mode):
@@ -55,7 +143,7 @@ def save_task_tests(task, tests, execution_mode):
     # Keep a compatible JSON representation for existing exports and integrations.
     legacy = []
     for item in tests:
-        key = "args" if execution_mode == Task.EXECUTION_FUNCTION else "input"
+        key = "args" if execution_mode == EXECUTION_FUNCTION else "input"
         legacy.append({key: item["input_data"], "expected": item["expected_value"], "visibility": item["visibility"], "points": item["points"]})
     task.test_cases = legacy
     task.save(update_fields=["test_cases"])
@@ -67,8 +155,8 @@ def validate_quiz_questions(parsed, *, label="Тестовый бланк", allo
 
     allow_empty=True нужен для импорта из файла: пустой список означает «бланка нет».
     """
-    if not isinstance(parsed, list) or (not parsed and not allow_empty) or len(parsed) > 20:
-        limit = "от 0 до 20" if allow_empty else "от 1 до 20"
+    if not isinstance(parsed, list) or (not parsed and not allow_empty) or len(parsed) > MAX_QUIZ_QUESTIONS:
+        limit = f"от 0 до {MAX_QUIZ_QUESTIONS}" if allow_empty else f"от 1 до {MAX_QUIZ_QUESTIONS}"
         raise ValueError(f"{label} должен быть JSON-списком {limit} вопросов.")
     questions = []
     for index, item in enumerate(parsed, start=1):
@@ -77,22 +165,22 @@ def validate_quiz_questions(parsed, *, label="Тестовый бланк", allo
         text = item.get("text")
         options = item.get("options")
         correct_option = item.get("correct_option")
-        points = item.get("points", 1)
-        if not isinstance(text, str) or not text.strip() or len(text.strip()) > 500:
-            raise ValueError(f"{label}, вопрос №{index}: поле text должно быть непустой строкой до 500 символов.")
-        if not isinstance(options, list) or not 2 <= len(options) <= 10 or not all(isinstance(opt, str) and opt.strip() for opt in options):
-            raise ValueError(f"{label}, вопрос №{index}: options должен быть списком из 2–10 непустых строк-вариантов.")
+        points = item.get("points", MIN_TEST_POINTS)
+        if not isinstance(text, str) or not text.strip() or len(text.strip()) > MAX_QUIZ_TEXT_LENGTH:
+            raise ValueError(f"{label}, вопрос №{index}: поле text должно быть непустой строкой до {MAX_QUIZ_TEXT_LENGTH} символов.")
+        if not isinstance(options, list) or not MIN_QUIZ_OPTIONS <= len(options) <= MAX_QUIZ_OPTIONS or not all(isinstance(opt, str) and opt.strip() for opt in options):
+            raise ValueError(f"{label}, вопрос №{index}: options должен быть списком из {MIN_QUIZ_OPTIONS}–{MAX_QUIZ_OPTIONS} непустых строк-вариантов.")
         if not isinstance(correct_option, int) or isinstance(correct_option, bool) or not 0 <= correct_option < len(options):
             raise ValueError(f"{label}, вопрос №{index}: correct_option — целое число от 0 до {len(options) - 1} (номер правильного варианта).")
-        if not isinstance(points, int) or isinstance(points, bool) or not 1 <= points <= 100:
-            raise ValueError(f"{label}, вопрос №{index}: points должен быть целым числом от 1 до 100.")
+        if not isinstance(points, int) or isinstance(points, bool) or not MIN_TEST_POINTS <= points <= MAX_TEST_POINTS:
+            raise ValueError(f"{label}, вопрос №{index}: points должен быть целым числом от {MIN_TEST_POINTS} до {MAX_TEST_POINTS}.")
         questions.append({"text": text.strip(), "options": [opt.strip() for opt in options], "correct_option": correct_option, "points": points})
     return questions
 
 
-def parse_quiz_questions(request):
+def parse_quiz_questions(raw):
     """Разбирает JSON тестового бланка, который преподаватель даёт после решения задачи."""
-    raw = request.POST.get("quiz_json", "").strip()
+    raw = (raw or "").strip()
     if not raw:
         return []
     try:
@@ -137,7 +225,7 @@ def task_form_context(task, module=None):
     serialized = []
     for case in cases:
         item = {"expected": case.expected_value, "visibility": case.visibility, "points": case.points}
-        item["args" if task.execution_mode == Task.EXECUTION_FUNCTION else "input"] = case.input_data
+        item["args" if task.execution_mode == EXECUTION_FUNCTION else "input"] = case.input_data
         serialized.append(item)
     if not serialized and task and task.test_cases:
         serialized = task.test_cases
@@ -152,7 +240,7 @@ def task_form_context(task, module=None):
             "function_name": task.function_name if task else "",
             "function_parameters": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
             "return_type": task.return_type if task else "any",
-            "feedback_mode": task.feedback_mode if task else Task.FEEDBACK_DETAILED,
+            "feedback_mode": task.feedback_mode if task else FEEDBACK_DETAILED,
             "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
             "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
             "quiz_json": quiz_form_json(task),
@@ -160,7 +248,7 @@ def task_form_context(task, module=None):
         "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
         "quiz_json": quiz_form_json(task),
         "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
-        "allowed_languages": task.allowed_languages if task and task.allowed_languages else ["python", "javascript", "csharp", "java", "cpp", "rust"],
+        "allowed_languages": task.allowed_languages if task and task.allowed_languages else DEFAULT_ALLOWED_LANGUAGES,
         "function_parameters_json": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
     }
 
@@ -176,7 +264,7 @@ def add_task_context(module, *, allowed_languages=None):
         "function_name": "",
         "function_parameters": "[]",
         "return_type": "any",
-        "feedback_mode": Task.FEEDBACK_DETAILED,
+        "feedback_mode": FEEDBACK_DETAILED,
         "expected_output": "",
         "test_cases_json": "",
         "quiz_json": "",
@@ -184,7 +272,7 @@ def add_task_context(module, *, allowed_languages=None):
     return {
         "module": module,
         "task": None,
-        "allowed_languages": allowed_languages or ["python", "javascript", "csharp", "java", "cpp", "rust"],
+        "allowed_languages": allowed_languages or DEFAULT_ALLOWED_LANGUAGES,
         "form_values": defaults,
         "test_cases_json": "",
         "quiz_json": "",

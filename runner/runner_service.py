@@ -8,6 +8,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import docker
 from docker.errors import DockerException
 
+# execute.py — единый источник списка языков; в контейнере сервис запускается
+# скриптом из того же каталога (/app), в тестах импортируется как пакет runner.
+if __package__:
+    from .execute import SUPPORTED as SUPPORTED_LANGUAGES
+else:
+    from execute import SUPPORTED as SUPPORTED_LANGUAGES
+
 HOST = "0.0.0.0"
 PORT = int(os.environ.get("RUNNER_PORT", "8081"))
 TOKEN = os.environ.get("RUNNER_TOKEN", "")
@@ -15,7 +22,6 @@ IMAGE = os.environ.get("SANDBOX_IMAGE", "code-runner:latest")
 MAX_BODY = 128 * 1024
 MAX_CODE = 50_000
 MAX_TESTS = 50
-SUPPORTED_LANGUAGES = {"python", "javascript", "csharp", "java", "cpp", "rust"}
 client = docker.from_env(timeout=8)
 
 

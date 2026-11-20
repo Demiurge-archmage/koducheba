@@ -55,6 +55,8 @@ learning/            приложение Django
   services/          бизнес-логика: runner (клиент исполнителя), content
                      (тесты и бланки задач), imports (JSON), assignments
                      (дедлайны и назначения), students (поиск учеников)
+  forms.py           общая форма задачи (TaskForm) для создания и редактирования
+  constants.py       справочники (языки, режимы, типы результата) и лимиты контента
   permissions.py     проверка ролей и владения объектами
   selectors.py       видимые модули/задачи, статистика ученика
   models.py, emails.py, tasks.py (Celery), шаблоны, тема оформления
@@ -65,9 +67,11 @@ docker-compose.yml   оркестрация всех сервисов
 
 Ключевые места при редактировании:
 
-- список языков — белые списки в `learning/views/tasks.py`, `learning/services/imports.py`,
-  `runner/execute.py` (`SUPPORTED`) и `runner/runner_service.py` (`SUPPORTED_LANGUAGES`),
-  галочки в шаблонах `add_task.html` / `edit_task.html`;
+- список языков — `learning/constants.py` (`SUPPORTED_LANGUAGES`) и его копия
+  в `runner/execute.py` (`SUPPORTED`, отдельный контейнер-сервис); галочки
+  в шаблонах `add_task.html` / `edit_task.html`;
+- правила валидации задач — `learning/forms.py` (форма) и валидаторы
+  `learning/services/content.py`, общие для формы и импорта JSON;
 - лимиты проверки — `runner/execute.py` (таймауты теста и компиляции,
   размер вывода) и `runner/runner_service.py` (лимиты контейнера);
 - оформление и клиентские скрипты — статические файлы в

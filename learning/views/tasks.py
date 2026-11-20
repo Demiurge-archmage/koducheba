@@ -2,7 +2,7 @@
 CRUD модулей и задач, импорт/экспорт JSON."""
 
 import json
-import re
+import logging
 
 from django.conf import settings
 from django.contrib import messages
@@ -15,6 +15,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from ..constants import FUNCTION_NAME_RE, SUPPORTED_LANGUAGES
+from ..forms import TaskForm
 from ..models import (
     AssignmentDeadline,
     Module,
@@ -31,8 +33,6 @@ from ..permissions import owned_module_or_404, owned_task_or_404, teacher_requir
 from ..selectors import visible_tasks_for_user
 from ..services.content import (
     add_task_context,
-    parse_quiz_questions,
-    parse_task_tests,
     save_quiz_questions,
     save_task_tests,
     task_form_context,
@@ -45,6 +45,8 @@ from ..services.imports import (
     validate_task_payload,
 )
 from ..tasks import execute_submission, get_test_definitions
+
+logger = logging.getLogger(__name__)
 
 # Квоты на объёмы контента одного преподавателя: защита от случайного
 # (или намеренного) заполнения базы; при необходимости меняются здесь.
@@ -178,14 +180,14 @@ def check_code(request):
         return JsonResponse({"error": "Не указаны задача или код"}, status=400)
     if len(code) > settings.MAX_SUBMISSION_CODE_LENGTH:
         return JsonResponse({"error": "Код слишком длинный (максимум 50 000 символов)."}, status=413)
-    if language not in ("python", "javascript", "csharp", "java", "cpp", "rust"):
+    if language not in SUPPORTED_LANGUAGES:
         return JsonResponse({"error": "Выбран неподдерживаемый язык."}, status=400)
 
     task = get_object_or_404(visible_tasks_for_user(request.user), pk=task_id)
     allowed_languages = task.allowed_languages or ["python"]
     if language not in allowed_languages:
         return JsonResponse({"error": "Этот язык не разрешён для задачи."}, status=400)
-    if task.execution_mode == Task.EXECUTION_FUNCTION and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", task.function_name or ""):
+    if task.execution_mode == Task.EXECUTION_FUNCTION and not FUNCTION_NAME_RE.fullmatch(task.function_name or ""):
         return JsonResponse({"error": "Преподаватель не настроил корректное имя проверяемой функции."}, status=400)
     if Submission.objects.filter(user=request.user, status__in=[Submission.STATUS_QUEUED, Submission.STATUS_RUNNING]).count() >= 3:
         return JsonResponse({"error": "У вас уже выполняются проверки. Дождитесь завершения текущих отправок."}, status=429)
@@ -205,6 +207,7 @@ def check_code(request):
     try:
         execute_submission.delay(submission.pk)
     except Exception:
+        logger.exception("Очередь проверки недоступна; отправка %s завершена ошибкой.", submission.pk)
         submission.status = Submission.STATUS_FAILED
         submission.error_message = "Очередь проверки временно недоступна. Попробуйте позже."
         submission.finished_at = timezone.now()
@@ -322,51 +325,25 @@ def add_task(request, module_id):
         messages.error(request, f"В модуле не может быть больше {MAX_TASKS_PER_MODULE} задач.")
         return redirect("view_module", module_id=module.pk)
 
-    title = request.POST.get("title", "").strip()
-    description = request.POST.get("description", "").strip()
-    examples = request.POST.get("examples", "")
-    execution_mode = request.POST.get("execution_mode", Task.EXECUTION_PROGRAM)
-    function_name = request.POST.get("function_name", "").strip()
-    return_type = request.POST.get("return_type", "any")
-    feedback_mode = request.POST.get("feedback_mode", Task.FEEDBACK_DETAILED)
-    allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp", "rust")]
-    expected_output = request.POST.get("expected_output", "")
-
-    try:
-        if not title or len(title) > 200 or not description:
-            raise ValueError("Укажите название (до 200 символов) и условие задачи.")
-        if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
-            raise ValueError("Выбран неизвестный режим проверки.")
-        if not allowed_languages:
-            raise ValueError("Выберите хотя бы один язык программирования.")
-        if execution_mode == Task.EXECUTION_FUNCTION and (not bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)) or len(function_name) > 100):
-            raise ValueError("Для режима функции укажите корректное имя функции, например sum_numbers.")
-        if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
-            raise ValueError("Выбран неизвестный тип результата функции.")
-        if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
-            raise ValueError("Выбран неизвестный режим обратной связи.")
-        tests = parse_task_tests(request, execution_mode, expected_output)
-        quiz_questions = parse_quiz_questions(request)
-        params_raw = request.POST.get("function_parameters", "[]").strip() or "[]"
-        function_parameters = json.loads(params_raw)
-        if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
-            raise ValueError("Параметры функции должны быть JSON-списком строк.")
-    except (ValueError, json.JSONDecodeError) as exc:
-        messages.error(request, str(exc))
-        context = add_task_context(module, allowed_languages=allowed_languages)
+    form = TaskForm(request.POST)
+    if not form.is_valid():
+        for error in form.errors:
+            messages.error(request, error)
+        context = add_task_context(module, allowed_languages=form.cleaned.get("allowed_languages"))
         context["form_values"] = request.POST
         context["quiz_json"] = request.POST.get("quiz_json", "")
         return render(request, "add_task.html", context)
 
     task = Task.objects.create(
-        title=title, description=description, examples=examples, module=module,
-        order=module.tasks.count(), allowed_languages=allowed_languages,
-        execution_mode=execution_mode, function_name=function_name,
-        function_parameters=function_parameters, return_type=return_type,
-        feedback_mode=feedback_mode,
+        title=form.cleaned["title"], description=form.cleaned["description"],
+        examples=form.cleaned["examples"], module=module,
+        order=module.tasks.count(), allowed_languages=form.cleaned["allowed_languages"],
+        execution_mode=form.cleaned["execution_mode"], function_name=form.cleaned["function_name"],
+        function_parameters=form.cleaned["function_parameters"], return_type=form.cleaned["return_type"],
+        feedback_mode=form.cleaned["feedback_mode"],
     )
-    save_task_tests(task, tests, execution_mode)
-    save_quiz_questions(task, quiz_questions)
+    save_task_tests(task, form.cleaned["tests"], form.cleaned["execution_mode"])
+    save_quiz_questions(task, form.cleaned["quiz_questions"])
     messages.success(request, "Задача добавлена!")
     return redirect("view_module", module_id=module.id)
 
@@ -421,6 +398,7 @@ def upload_json(request):
     ) as exc:
         messages.error(request, f"Ошибка загрузки файла: {exc}")
     except Exception:
+        logger.exception("Не удалось загрузить модуль из JSON")
         messages.error(request, "Не удалось загрузить модуль")
 
     return redirect("dashboard")
@@ -470,6 +448,7 @@ def upload_task_json(request, module_id):
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError) as exc:
         messages.error(request, f"Ошибка загрузки файла задачи: {exc}")
     except Exception:
+        logger.exception("Не удалось загрузить задачу из JSON")
         messages.error(request, "Не удалось загрузить задачу")
 
     return redirect("view_module", module_id=module.id)
@@ -516,52 +495,18 @@ def edit_task(request, task_id):
         return denied
     task = owned_task_or_404(request, task_id)
     if request.method == "POST":
-        title = request.POST.get("title", "").strip()
-        description = request.POST.get("description", "").strip()
-        examples = request.POST.get("examples", "").strip()
-        execution_mode = request.POST.get("execution_mode", task.execution_mode)
-        function_name = request.POST.get("function_name", "").strip()
-        return_type = request.POST.get("return_type", task.return_type)
-        feedback_mode = request.POST.get("feedback_mode", task.feedback_mode)
-        allowed_languages = [lang for lang in request.POST.getlist("allowed_languages") if lang in ("python", "javascript", "csharp", "java", "cpp", "rust")]
-        expected_output = request.POST.get("expected_output", "")
-        try:
-            if not title or len(title) > 200 or not description:
-                raise ValueError("Укажите название (до 200 символов) и условие задачи.")
-            if execution_mode not in (Task.EXECUTION_PROGRAM, Task.EXECUTION_FUNCTION):
-                raise ValueError("Выбран неизвестный режим проверки.")
-            if execution_mode == Task.EXECUTION_FUNCTION and (not bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", function_name)) or len(function_name) > 100):
-                raise ValueError("Укажите корректное имя функции.")
-            if not allowed_languages:
-                raise ValueError("Выберите хотя бы один язык программирования.")
-            if return_type not in ("any", "number", "string", "boolean", "array", "object", "null"):
-                raise ValueError("Выбран неизвестный тип результата функции.")
-            if feedback_mode not in (Task.FEEDBACK_DETAILED, Task.FEEDBACK_SUMMARY):
-                raise ValueError("Выбран неизвестный режим обратной связи.")
-            tests = parse_task_tests(request, execution_mode, expected_output)
-            quiz_questions = parse_quiz_questions(request)
-            params_raw = request.POST.get("function_parameters", "[]").strip() or "[]"
-            function_parameters = json.loads(params_raw)
-            if not isinstance(function_parameters, list) or not all(isinstance(item, str) for item in function_parameters):
-                raise ValueError("Параметры функции должны быть JSON-списком строк.")
-        except (ValueError, json.JSONDecodeError) as exc:
-            messages.error(request, str(exc))
+        form = TaskForm(request.POST)
+        if not form.is_valid():
+            for error in form.errors:
+                messages.error(request, error)
             context = task_form_context(task)
             context["form_values"] = request.POST
             return render(request, "edit_task.html", context)
 
-        task.title = title
-        task.description = description
-        task.examples = examples
-        task.allowed_languages = allowed_languages
-        task.execution_mode = execution_mode
-        task.function_name = function_name
-        task.function_parameters = function_parameters
-        task.return_type = return_type
-        task.feedback_mode = feedback_mode
+        form.apply_to(task)
         task.save()
-        save_task_tests(task, tests, execution_mode)
-        save_quiz_questions(task, quiz_questions)
+        save_task_tests(task, form.cleaned["tests"], form.cleaned["execution_mode"])
+        save_quiz_questions(task, form.cleaned["quiz_questions"])
         messages.success(request, "Задача обновлена. Статус выполнения сброшен для всех учеников.")
         return redirect("view_module", module_id=task.module_id)
     context = task_form_context(task)
