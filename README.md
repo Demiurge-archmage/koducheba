@@ -67,11 +67,17 @@ docker-compose.yml   оркестрация всех сервисов
 
 Ключевые места при редактировании:
 
-- список языков — `learning/constants.py` (`SUPPORTED_LANGUAGES`) и его копия
-  в `runner/execute.py` (`SUPPORTED`, отдельный контейнер-сервис); галочки
-  в шаблонах `add_task.html` / `edit_task.html`;
+- список языков — `learning/constants.py` (`SUPPORTED_LANGUAGES`, `LANGUAGE_LABELS`)
+  и его копия в `runner/execute.py` (`SUPPORTED`, отдельный контейнер-сервис);
+  подписи в формах задач и редакторе берутся из констант, а не зашиты в HTML;
 - правила валидации задач — `learning/forms.py` (форма) и валидаторы
   `learning/services/content.py`, общие для формы и импорта JSON;
+- повторяющиеся элементы интерфейса — partial-шаблоны `_task_form_fields.html`,
+  `_task_help.html`, `_dashboard_module_card.html` и общие классы в
+  `css/base.css`; inline-стили в шаблонах не используются (только динамические
+  значения ширины прогресса и высоты столбцов графика);
+- запросы к JSON API из JavaScript — общий помощник `js/core.js`
+  (`window.LearningCore.apiFetch`: CSRF, JSON, единая обработка ошибок);
 - лимиты проверки — `runner/execute.py` (таймауты теста и компиляции,
   размер вывода) и `runner/runner_service.py` (лимиты контейнера);
 - оформление и клиентские скрипты — статические файлы в

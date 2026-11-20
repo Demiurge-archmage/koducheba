@@ -9,22 +9,22 @@
 {% endblock %}
 
 {% block content %}
-<div style="margin-bottom: 22px;">
+<div class="mb-lg">
     <a href="javascript:history.back()" class="muted">← Назад</a>
-    <div class="eyebrow" style="margin-top: 16px;">Практическое задание</div>
-    <h1 style="font-size: clamp(2rem, 4vw, 2.65rem);">{{ task.title }}</h1>
+    <div class="eyebrow mt-lg">Практическое задание</div>
+    <h1 class="page-title-sm">{{ task.title }}</h1>
 </div>
 
 <div class="stack" id="editor-stack">
     {% if teacher_comment or deadline %}
-    <section class="stack" style="gap: 12px; grid-column: 1 / -1;">
+    <section class="stack mt-0 stack-span">
         {% if deadline %}
-        <p class="notice" style="margin: 0;">⏳ Дедлайн: <strong>{{ deadline.deadline|date:"d.m.Y H:i" }}</strong> (группа «{{ deadline.group.name }}»). Осталось примерно {{ deadline.deadline|timeuntil }}.</p>
+        <p class="notice mt-0">⏳ Дедлайн: <strong>{{ deadline.deadline|date:"d.m.Y H:i" }}</strong> (группа «{{ deadline.group.name }}»). Осталось примерно {{ deadline.deadline|timeuntil }}.</p>
         {% endif %}
         {% if teacher_comment %}
-        <div class="card" style="border-left: 4px solid var(--primary); padding: 18px 20px;">
+        <div class="card teacher-comment">
             <div class="eyebrow">Комментарий преподавателя · {{ teacher_comment.updated_at|date:"d.m.Y H:i" }}</div>
-            <div class="prose" style="margin-top: 8px;">{{ teacher_comment.text|linebreaks }}</div>
+            <div class="prose mt-sm">{{ teacher_comment.text|linebreaks }}</div>
         </div>
         {% endif %}
     </section>
@@ -33,7 +33,7 @@
         <h2>Условие</h2>
         <div class="prose">{{ task.description|linebreaks }}</div>
         {% if task.examples %}
-            <h3 style="margin-top: 22px;">Примеры</h3>
+            <h3 class="mt-xl">Примеры</h3>
             <pre>{{ task.examples }}</pre>
         {% endif %}
     </section>
@@ -42,14 +42,14 @@
         <div class="section-heading">
             <div>
                 <h2>Редактор кода</h2>
-                <p class="muted" style="margin: 0;">{% if task.execution_mode == 'function' %}Реализуйте функцию <code>{{ task.function_name }}({% for param in task.function_parameters %}{% if not forloop.first %}, {% endif %}{{ param }}{% endfor %})</code> и верните результат типа <code>{{ task.return_type }}</code>.{% else %}Напишите программу, которая выводит ожидаемый результат.{% endif %}</p>
+                <p class="muted mt-0">{% if task.execution_mode == 'function' %}Реализуйте функцию <code>{{ task.function_name }}({% for param in task.function_parameters %}{% if not forloop.first %}, {% endif %}{{ param }}{% endfor %})</code> и верните результат типа <code>{{ task.return_type }}</code>.{% else %}Напишите программу, которая выводит ожидаемый результат.{% endif %}</p>
             </div>
             <span id="editor-status" class="status pending" role="status">Готово к работе</span>
         </div>
 
         <form id="code-form" autocomplete="off">
             {% csrf_token %}
-            {% if task.allowed_languages|length > 1 %}<div class="field"><label for="language">Язык программирования</label><select id="language" name="language">{% for lang in task.allowed_languages %}<option value="{{ lang }}">{% if lang == 'python' %}Python{% elif lang == 'javascript' %}JavaScript{% elif lang == 'csharp' %}C#{% elif lang == 'java' %}Java{% elif lang == 'cpp' %}C++{% elif lang == 'rust' %}Rust{% else %}{{ lang }}{% endif %}</option>{% endfor %}</select></div>{% else %}<input type="hidden" id="language" name="language" value="{{ task.allowed_languages.0|default:'python' }}">{% endif %}
+            {% if task.allowed_languages|length > 1 %}<div class="field"><label for="language">Язык программирования</label><select id="language" name="language">{% for lang in task.allowed_languages %}<option value="{{ lang }}">{{ language_labels|get_item:lang|default:lang }}</option>{% endfor %}</select></div>{% else %}<input type="hidden" id="language" name="language" value="{{ task.allowed_languages.0|default:'python' }}">{% endif %}
             <label for="code">Ваш код</label>
             <textarea id="code" class="code-editor" name="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="{% if task.execution_mode == 'function' %}# Определите функцию {{ task.function_name }}...{% else %}# Напишите решение здесь...{% endif %}">{{ saved_code }}</textarea>
             <div class="actions">
@@ -132,7 +132,7 @@ fn main() {
             </div>
         </details>
         {% endif %}
-        <p class="muted" style="font-size: .88rem; margin: 14px 0 0;">Проверка выполняется в отдельной изолированной среде. Результаты могут появиться через несколько секунд.</p>
+        <p class="note mt-md">Проверка выполняется в отдельной изолированной среде. Результаты могут появиться через несколько секунд.</p>
     </section>
 
     <section id="results-section" class="card" hidden aria-live="polite">
@@ -146,7 +146,7 @@ fn main() {
         <div class="section-heading">
             <div>
                 <h2>Тестовый бланк</h2>
-                <p class="muted" style="margin: 0;">Теория по теме задания. Бланк открывается после успешного решения задачи.</p>
+                <p class="muted mt-0">Теория по теме задания. Бланк открывается после успешного решения задачи.</p>
             </div>
             <span id="quiz-score-badge" class="status pending">{% if quiz_submission %}{{ quiz_submission.score }} из {{ quiz_submission.max_score }}{% else %}Не пройден{% endif %}</span>
         </div>
@@ -160,7 +160,7 @@ fn main() {
                 {% csrf_token %}
                 {% for question in quiz_questions %}
                     <div class="quiz-question" data-question-id="{{ question.pk }}">
-                        <p class="quiz-question-text">{{ forloop.counter }}. {{ question.text }} <span class="muted" style="font-weight:500;">({{ question.points }} {% if question.points == 1 %}балл{% elif question.points >= 5 %}баллов{% else %}балла{% endif %})</span></p>
+                        <p class="quiz-question-text">{{ forloop.counter }}. {{ question.text }} <span class="muted fw-med">({{ question.points }} {% if question.points == 1 %}балл{% elif question.points >= 5 %}баллов{% else %}балла{% endif %})</span></p>
                         {% for option in question.options %}
                             <label class="quiz-option" data-option-index="{{ forloop.counter0 }}" data-correct="{% if quiz_answer_key %}{% if forloop.counter0 == quiz_answer_key|get_item:question.pk %}1{% else %}0{% endif %}{% endif %}">
                                 <input type="radio" name="quiz_{{ question.pk }}" value="{{ forloop.counter0 }}">

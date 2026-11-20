@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from ..constants import FUNCTION_NAME_RE, SUPPORTED_LANGUAGES
+from ..constants import FUNCTION_NAME_RE, LANGUAGE_LABELS, SUPPORTED_LANGUAGES
 from ..forms import TaskForm
 from ..models import (
     AssignmentDeadline,
@@ -101,6 +101,7 @@ def task_editor(request, task_id):
             "quiz_answer_key": {
                 question.pk: question.correct_option for question in quiz_questions
             } if (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser) else {},
+            "language_labels": LANGUAGE_LABELS,
         },
     )
 

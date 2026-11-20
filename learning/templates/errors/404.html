@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Страница не найдена — КодУчёба{% endblock %}
 {% block content %}
-<section class="card narrow" style="text-align: center; padding: 48px 24px;">
-    <div style="font-size: 3rem;" aria-hidden="true">🔍</div>
+<section class="card narrow empty-state empty-state-lg">
+    <div class="empty-state-icon-lg" aria-hidden="true">🔍</div>
     <h1>Страница не найдена</h1>
     <p class="muted">Такой адрес не существует или материал был удалён. Проверьте ссылку или вернитесь к модулям.</p>
-    <div class="actions" style="justify-content: center;"><a class="button" href="{% url 'dashboard' %}">К модулям</a></div>
+    <div class="actions flex-center"><a class="button" href="{% url 'dashboard' %}">К модулям</a></div>
 </section>
 {% endblock %}

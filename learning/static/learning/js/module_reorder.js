@@ -2,8 +2,7 @@
 (() => {
     const list = document.getElementById('task-list');
     if (!list) return;
-    const csrfInput = list.querySelector('[name="csrfmiddlewaretoken"]');
-    const csrf = csrfInput ? csrfInput.value : '';
+    const { apiFetch } = window.LearningCore;
     const rows = () => Array.from(list.querySelectorAll('article.task-row'));
     if (rows().length < 2) return;
 
@@ -42,17 +41,10 @@
     async function saveOrder() {
         const orderedIds = rows().map((item) => Number(item.dataset.taskId));
         try {
-            const response = await fetch(list.dataset.reorderUrl, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrf,
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                body: JSON.stringify({ task_ids: orderedIds })
+            await apiFetch(list.dataset.reorderUrl, {
+                body: { task_ids: orderedIds },
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
             });
-            if (!response.ok) throw new Error('order rejected');
         } catch (error) {
             window.alert('Не удалось сохранить порядок задач. Обновите страницу и попробуйте снова.');
         }

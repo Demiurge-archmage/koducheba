@@ -9,7 +9,6 @@
     const taskId = JSON.parse(document.getElementById("task-id").textContent);
     const form = document.getElementById("code-form");
     const codeInput = document.getElementById("code");
-    const csrfToken = form.querySelector("[name=csrfmiddlewaretoken]").value;
     const checkButton = document.getElementById("check-button");
     const saveButton = document.getElementById("save-button");
     const resetButton = document.getElementById("reset-button");
@@ -18,6 +17,9 @@
     const resultsTitle = document.getElementById("results-title");
     const resultsSummary = document.getElementById("results-summary");
     const resultsList = document.getElementById("results-list");
+
+    // Общий помощник fetch: CSRF, JSON и единая обработка ошибок (js/core.js).
+    const { apiFetch } = window.LearningCore;
 
     // Отслеживание несохранённых изменений: при уходе со страницы браузер
     // покажет подтверждение, пока код изменён и не сохранён.
@@ -40,37 +42,12 @@
         if (resetButton) resetButton.disabled = busy || !codeInput.value;
     };
 
-    const sendJson = async (url, payload) => {
-        const response = await fetch(url, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": csrfToken,
-                "Accept": "application/json"
-            },
-            body: JSON.stringify(payload)
-        });
-
-        let data;
-        try {
-            data = await response.json();
-        } catch (_) {
-            throw new Error("Сервер вернул ответ, который не удалось прочитать.");
-        }
-        if (!response.ok) {
-            throw new Error(data.error || "Ошибка запроса (" + response.status + ").");
-        }
-        return data;
-    };
-
     saveButton.addEventListener("click", async () => {
         saveButton.disabled = true;
         setStatus("Сохранение…");
         try {
-            await sendJson(CONFIG.urls.save, {
-                task_id: taskId,
-                code: codeInput.value
+            await apiFetch(CONFIG.urls.save, {
+                body: { task_id: taskId, code: codeInput.value }
             });
             dirty = false;
             setStatus("Код сохранён", "done");
@@ -89,7 +66,7 @@
             if (!window.confirm("Очистить редактор и удалить сохранённый код? Отметка о выполнении сохранится.")) return;
             resetButton.disabled = true;
             try {
-                await sendJson(CONFIG.urls.reset, { task_id: taskId });
+                await apiFetch(CONFIG.urls.reset, { body: { task_id: taskId } });
                 codeInput.value = "";
                 dirty = false;
                 setStatus("Редактор очищен. Можно начинать заново.", "pending");
@@ -146,9 +123,7 @@
         let lastShownSecond = -1;
         while (Date.now() < deadline) {
             await new Promise(resolve => window.setTimeout(resolve, 1000));
-            const response = await fetch(url, { credentials: "same-origin", headers: { "Accept": "application/json" } });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || "Не удалось получить результат проверки.");
+            const data = await apiFetch(url);
             if (data.status === "completed") return data;
             if (data.status === "failed") throw new Error(data.error || "Исполнитель не смог проверить решение.");
             const elapsed = Math.floor((Date.now() - startedAt) / 1000);
@@ -169,10 +144,8 @@
         resultsSummary.textContent = "Решение поставлено в очередь…";
         resultsList.replaceChildren();
         try {
-            const queued = await sendJson(CONFIG.urls.check, {
-                task_id: taskId,
-                code: codeInput.value,
-                language: languageInput.value
+            const queued = await apiFetch(CONFIG.urls.check, {
+                body: { task_id: taskId, code: codeInput.value, language: languageInput.value }
             });
             const data = await pollSubmission(queued.submission_id);
             // Проверка сохраняет код на сервере — несохранённых изменений больше нет.
@@ -259,7 +232,7 @@
             quizResult.hidden = false;
             quizResult.textContent = "Отправляем ответы…";
             try {
-                const data = await sendJson(CONFIG.urls.quiz, { answers });
+                const data = await apiFetch(CONFIG.urls.quiz, { body: { answers } });
                 quizResult.textContent = "Результат: " + data.score + " из " + data.max_score + " баллов. " +
                     (data.passed ? "Бланк пройден полностью." : "Ответьте на остальные вопросы — бланк можно пересдать.");
                 if (quizScoreBadge) {

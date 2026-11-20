@@ -9,9 +9,12 @@ import json
 from ..constants import (
     DEFAULT_ALLOWED_LANGUAGES,
     EXECUTION_FUNCTION,
+    EXECUTION_MODE_CHOICES,
     FEEDBACK_DETAILED,
+    FEEDBACK_MODE_CHOICES,
     FEEDBACK_MODES,
     FUNCTION_NAME_RE,
+    LANGUAGE_CHOICES,
     MAX_FUNCTION_NAME_LENGTH,
     MAX_QUIZ_OPTIONS,
     MAX_QUIZ_QUESTIONS,
@@ -20,6 +23,7 @@ from ..constants import (
     MAX_TESTS_PER_TASK,
     MIN_QUIZ_OPTIONS,
     MIN_TEST_POINTS,
+    RETURN_TYPE_CHOICES,
     RETURN_TYPES,
     EXECUTION_MODES,
     SUPPORTED_LANGUAGES,
@@ -220,62 +224,55 @@ def quiz_form_json(task):
     )
 
 
-def task_form_context(task, module=None):
-    cases = list(task.cases.all()) if task and task.pk else []
+def task_form_context(task=None, module=None, *, allowed_languages=None):
+    """Контекст формы создания или редактирования задачи.
+
+    Один контекст для обоих случаев: task=None — новая задача в module.
+    Частички _task_help.html и _task_form_fields.html используют его целиком,
+    поэтому все переменные шаблона заданы явно — Django не падает с
+    VariableDoesNotExist при GET-запросе.
+    """
+    existing = task is not None and task.pk
+    cases = list(task.cases.all()) if existing else []
     serialized = []
     for case in cases:
         item = {"expected": case.expected_value, "visibility": case.visibility, "points": case.points}
         item["args" if task.execution_mode == EXECUTION_FUNCTION else "input"] = case.input_data
         serialized.append(item)
-    if not serialized and task and task.test_cases:
+    if not serialized and existing and task.test_cases:
         serialized = task.test_cases
+    test_cases_json = json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else ""
+    expected_output = cases[0].expected_value if cases and cases[0].expected_value is not None else ""
     return {
-        "task": task,
-        "module": module or (task.module if task and task.pk else None),
+        "task": task if existing else None,
+        "module": module or (task.module if existing else None),
         "form_values": {
-            "title": task.title if task else "",
-            "description": task.description if task else "",
-            "examples": task.examples if task else "",
-            "execution_mode": task.execution_mode if task else Task.EXECUTION_PROGRAM,
-            "function_name": task.function_name if task else "",
-            "function_parameters": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
-            "return_type": task.return_type if task else "any",
-            "feedback_mode": task.feedback_mode if task else FEEDBACK_DETAILED,
-            "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
-            "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
+            "title": task.title if existing else "",
+            "description": task.description if existing else "",
+            "examples": task.examples if existing else "",
+            "execution_mode": task.execution_mode if existing else "program",
+            "function_name": task.function_name if existing else "",
+            "function_parameters": json.dumps(task.function_parameters if existing and task.function_parameters else [], ensure_ascii=False),
+            "return_type": task.return_type if existing else "any",
+            "feedback_mode": task.feedback_mode if existing else FEEDBACK_DETAILED,
+            "expected_output": expected_output,
+            "test_cases_json": test_cases_json,
             "quiz_json": quiz_form_json(task),
         },
-        "test_cases_json": json.dumps(serialized, ensure_ascii=False, indent=2) if serialized else "",
+        "test_cases_json": test_cases_json,
         "quiz_json": quiz_form_json(task),
-        "expected_output": cases[0].expected_value if cases and cases[0].expected_value is not None else "",
-        "allowed_languages": task.allowed_languages if task and task.allowed_languages else DEFAULT_ALLOWED_LANGUAGES,
-        "function_parameters_json": json.dumps(task.function_parameters if task and task.function_parameters else [], ensure_ascii=False),
+        "expected_output": expected_output,
+        "allowed_languages": allowed_languages
+        or (list(task.allowed_languages) if existing and task.allowed_languages else None)
+        or DEFAULT_ALLOWED_LANGUAGES,
+        "function_parameters_json": json.dumps(task.function_parameters if existing and task.function_parameters else [], ensure_ascii=False),
+        "language_choices": LANGUAGE_CHOICES,
+        "execution_mode_choices": EXECUTION_MODE_CHOICES,
+        "return_type_choices": RETURN_TYPE_CHOICES,
+        "feedback_mode_choices": FEEDBACK_MODE_CHOICES,
     }
 
 
 def add_task_context(module, *, allowed_languages=None):
-    """Контекст пустой формы новой задачи: все переменные шаблона заданы явно,
-    чтобы Django не падал с VariableDoesNotExist при GET-запросе."""
-    defaults = {
-        "title": "",
-        "description": "",
-        "examples": "",
-        "execution_mode": Task.EXECUTION_PROGRAM,
-        "function_name": "",
-        "function_parameters": "[]",
-        "return_type": "any",
-        "feedback_mode": FEEDBACK_DETAILED,
-        "expected_output": "",
-        "test_cases_json": "",
-        "quiz_json": "",
-    }
-    return {
-        "module": module,
-        "task": None,
-        "allowed_languages": allowed_languages or DEFAULT_ALLOWED_LANGUAGES,
-        "form_values": defaults,
-        "test_cases_json": "",
-        "quiz_json": "",
-        "expected_output": "",
-        "function_parameters_json": "[]",
-    }
+    """Обратно совместимый алиас: контекст пустой формы новой задачи."""
+    return task_form_context(module=module, allowed_languages=allowed_languages)

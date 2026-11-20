@@ -2,11 +2,11 @@
 {% block title %}Редактировать модуль — КодУчёба{% endblock %}
 {% block content %}
 <div class="narrow">
-    <a href="{% url 'view_module' module.id %}" class="muted">← Вернуться к модулю</a>
-    <section class="card hero-card" style="margin: 20px 0;">
+    <a href="{% url 'view_module' module.id %}" class="muted back-link">← Вернуться к модулю</a>
+    <section class="card hero-card page-hero">
         <div class="eyebrow">Конструктор курса</div>
         <h1>Редактирование модуля</h1>
-        <p class="muted" style="margin-bottom: 0;">Измените название или описание. Модуль могут редактировать только его создатель и администратор.</p>
+        <p class="muted mb-0">Измените название или описание. Модуль могут редактировать только его создатель и администратор.</p>
     </section>
     <section class="card">
         <form method="post">

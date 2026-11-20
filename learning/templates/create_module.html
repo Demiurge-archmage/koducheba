@@ -4,19 +4,19 @@
 
 {% block content %}
 <div class="narrow">
-    <a href="{% url 'dashboard' %}" class="muted" style="display: inline-flex; align-items: center; gap: 7px; margin-bottom: 20px;">← Вернуться к модулям</a>
+    <a href="{% url 'dashboard' %}" class="muted back-link">← Вернуться к модулям</a>
 
-    <section class="card hero-card" style="margin-bottom: 22px;">
+    <section class="card hero-card page-hero">
         <div class="eyebrow">Конструктор курса</div>
-        <h1 style="font-size: clamp(2rem, 5vw, 2.8rem);">Создание модуля</h1>
-        <p class="muted" style="margin-bottom: 0;">Создайте тематический раздел, а затем добавьте в него практические задачи.</p>
+        <h1 class="page-title-sm">Создание модуля</h1>
+        <p class="muted mb-0">Создайте тематический раздел, а затем добавьте в него практические задачи.</p>
     </section>
 
     <section class="card">
         <form method="post">
             {% csrf_token %}
             <div class="field">
-                <label for="title">Название модуля <span style="color: var(--danger);">*</span></label>
+                <label for="title">Название модуля <span class="required-mark">*</span></label>
                 <input
                     id="title"
                     type="text"
@@ -26,7 +26,7 @@
                     autocomplete="off"
                     required
                 >
-                <p class="muted" style="font-size: .88rem; margin: 7px 0 0;">Выберите короткое и понятное название темы.</p>
+                <p class="note">Выберите короткое и понятное название темы.</p>
             </div>
 
             <div class="field">
@@ -37,7 +37,7 @@
                     rows="5"
                     placeholder="Например: Изучим переменные, типы данных и научимся хранить значения в Python."
                 ></textarea>
-                <p class="muted" style="font-size: .88rem; margin: 7px 0 0;">Расскажите, чему ученики научатся в этом модуле.</p>
+                <p class="note">Расскажите, чему ученики научатся в этом модуле.</p>
             </div>
 
             <div class="actions">

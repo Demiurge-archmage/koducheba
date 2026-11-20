@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Уведомления — КодУчёба{% endblock %}
 {% block content %}
-<section class="card hero-card" style="margin-bottom: 24px;">
-    <div class="eyebrow">Центр уведомлений</div><h1 style="font-size: clamp(2rem, 4vw, 3rem);">Уведомления</h1>
+<section class="card hero-card page-hero">
+    <div class="eyebrow">Центр уведомлений</div><h1 class="page-title-sm">Уведомления</h1>
     <p class="muted">Здесь отображаются приглашения в группы, ответы учеников, новые назначения и комментарии преподавателя. Новые уведомления автоматически отмечаются прочитанными при открытии этой страницы.</p>
     {% if notifications %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="mark_all_read"><button class="button secondary" type="submit">Отметить все прочитанными</button></form>{% endif %}
 </section>
 {% for notification in notifications %}
-<article class="card" style="margin-bottom: 14px;">
+<article class="card mb-md">
     <div class="eyebrow">{% if notification.notification_type == 'group_invitation' %}Приглашение в группу{% elif notification.notification_type == 'group_invitation_response' %}Ответ на приглашение{% elif notification.notification_type == 'assignment' %}Новое назначение{% else %}Комментарий преподавателя{% endif %} · {{ notification.created_at|date:"d.m.Y H:i" }}{% if notification.id in fresh_ids %} · <span class="status pending">Новое</span>{% endif %}</div>
-    <p style="margin-top: 10px;">{{ notification.message }}</p>
+    <p class="mt-sm">{{ notification.message }}</p>
     {% if notification.notification_type == 'group_invitation' and notification.invitation and notification.invitation.status == 'pending' %}
     <div class="actions">
         <form method="post" action="{% url 'respond_to_group_invitation' notification.invitation_id %}">{% csrf_token %}<input type="hidden" name="response" value="accept"><button class="button" type="submit">Принять приглашение</button></form>

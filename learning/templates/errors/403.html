@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Доступ запрещён — КодУчёба{% endblock %}
 {% block content %}
-<section class="card narrow" style="text-align: center; padding: 48px 24px;">
-    <div style="font-size: 3rem;" aria-hidden="true">🔒</div>
+<section class="card narrow empty-state empty-state-lg">
+    <div class="empty-state-icon-lg" aria-hidden="true">🔒</div>
     <h1>Доступ запрещён</h1>
     <p class="muted">Этот материал доступен только другой роли или назначен другой группе. Если вы уверены, что здесь должна быть ваша страница, обратитесь к преподавателю.</p>
-    <div class="actions" style="justify-content: center;"><a class="button" href="{% url 'dashboard' %}">К модулям</a></div>
+    <div class="actions flex-center"><a class="button" href="{% url 'dashboard' %}">К модулям</a></div>
 </section>
 {% endblock %}

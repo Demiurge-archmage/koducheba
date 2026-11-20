@@ -12,8 +12,8 @@
 <div class="section-heading">
     <div>
         <a href="{% url 'dashboard' %}" class="muted">← Все модули</a>
-        <div class="eyebrow" style="margin-top: 18px;">Учебный модуль</div>
-        <h1 style="font-size: clamp(2rem, 4vw, 2.7rem);">{{ module.title }}</h1>
+        <div class="eyebrow mt-lg">Учебный модуль</div>
+        <h1 class="page-title-sm">{{ module.title }}</h1>
         {% if module.description %}
             <div class="muted prose">{{ module.description|linebreaks }}</div>
         {% else %}
@@ -21,7 +21,7 @@
         {% endif %}
     </div>
     {% if user.is_superuser or module.created_by_id == user.id %}
-        <div class="actions" style="margin-top: 0;">
+        <div class="actions mt-0">
             <a class="button" href="{% url 'add_task' module.id %}">+ Добавить задачу</a>
             <a class="button secondary" href="{% url 'edit_module' module.id %}">Редактировать модуль</a>
             <form method="post" action="{% url 'duplicate_module' module.id %}" onsubmit="return confirm('Создать копию модуля вместе со всеми задачами?');">
@@ -30,7 +30,7 @@
             </form>
             <form method="post" action="{% url 'delete_module' module.id %}" onsubmit="return confirm('Удалить модуль вместе со всеми задачами и прогрессом учеников? Это действие нельзя отменить.');">
                 {% csrf_token %}
-                <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить модуль</button>
+                <button class="button danger" type="submit">Удалить модуль</button>
             </form>
         </div>
     {% endif %}
@@ -40,22 +40,22 @@
 <p class="notice">⏳ Дедлайн по модулю: <strong>{{ assignment_deadlines.module.deadline|date:"d.m.Y H:i" }}</strong> (группа «{{ assignment_deadlines.module.group.name }}»). Осталось примерно {{ assignment_deadlines.module.deadline|timeuntil }}.</p>
 {% endif %}
 
-<section class="card" style="margin-bottom: 20px;">
-    <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
+<section class="card mb-lg">
+    <div class="progress-caption">
         <strong>Прогресс модуля</strong>
         <span>{{ progress.completed }} из {{ progress.total }} задач · {{ progress.percent }}%</span>
     </div>
-    <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}" class="progress-track" style="height: 10px; border-radius: 999px; overflow: hidden;">
-        <div style="height: 100%; width: {{ progress.percent }}%; max-width: 100%; background: var(--primary); border-radius: inherit; transition: width .25s ease;"></div>
+    <div role="progressbar" aria-label="Прогресс модуля {{ module.title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}" class="progress-track progress-lg">
+        <div class="progress-fill animated" style="width: {{ progress.percent }}%;"></div>
     </div>
-    <p class="muted" style="font-size: .88rem; margin: 8px 0 0;">Задача засчитывается после успешного прохождения всех настроенных тестов.</p>
+    <p class="note">Задача засчитывается после успешного прохождения всех настроенных тестов.</p>
 </section>
 
 {% if user.is_superuser or module.created_by_id == user.id %}
-<section class="card" style="margin-bottom: 20px;">
+<section class="card mb-lg">
     <details open>
-        <summary style="cursor: pointer; font-weight: 750;">Импорт задачи из JSON-файла</summary>
-        <p class="muted" style="margin: 14px 0 10px;">Один файл описывает <strong>всю задачу целиком</strong>: название, условие, примеры, способ проверки, входные данные тестов, сами тесты и необязательный тестовый бланк. Формат совпадает с элементом <code>tasks</code> из импорта модуля (обязательны только <code>title</code> и <code>description</code>). Загрузите файл — задача сразу добавится в модуль, либо <a href="{% url 'add_task' module.id %}">заполните форму вручную</a>.</p>
+        <summary class="summary-link">Импорт задачи из JSON-файла</summary>
+        <p class="muted mt-md">Один файл описывает <strong>всю задачу целиком</strong>: название, условие, примеры, способ проверки, входные данные тестов, сами тесты и необязательный тестовый бланк. Формат совпадает с элементом <code>tasks</code> из импорта модуля (обязательны только <code>title</code> и <code>description</code>). Загрузите файл — задача сразу добавится в модуль, либо <a href="{% url 'add_task' module.id %}">заполните форму вручную</a>.</p>
 
         <form method="post" action="{% url 'upload_task_json' module.id %}" enctype="multipart/form-data">
             {% csrf_token %}
@@ -63,14 +63,14 @@
                 <label for="task_file">Быстрая загрузка: добавить задачу сразу (JSON, до 2 МБ)</label>
                 <input id="task_file" type="file" name="task_file" accept=".json,application/json" required>
             </div>
-            <div class="actions" style="margin-top: 0;">
+            <div class="actions mt-0">
                 <button class="button" type="submit">Загрузить задачу в модуль</button>
             </div>
         </form>
 
-        <details class="soft-panel" style="margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;">
-            <summary style="cursor: pointer; font-weight: 700; color: var(--primary);">Пример файла задачи</summary>
-            <pre style="overflow-x: auto; margin: 12px 0 0; padding: 14px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font-size: .86rem; line-height: 1.55; white-space: pre;"><code>{
+        <details class="soft-panel mt-lg">
+            <summary class="summary-link">Пример файла задачи</summary>
+            <pre class="code-sample mt-md"><code>{
   "title": "Сумма двух чисел",
   "description": "Реализуйте функцию add_numbers(a, b), возвращающую сумму двух чисел.",
   "examples": "add_numbers(2, 3) = 5",
@@ -93,7 +93,7 @@
     }
   ]
 }</code></pre>
-            <p class="muted" style="margin: 10px 0 0;">Для режима <code>"execution_mode": "program"</code> вместо <code>args</code> используйте <code>input</code> (текст для stdin), а поля <code>function_*</code> не нужны. Поле <code>quiz_questions</code> можно опустить или оставить пустым списком. Кнопка «JSON ↓» у любой задачи в списке ниже выгружает её описание в таком же формате — файл можно править и загружать обратно.</p>
+            <p class="note">Для режима <code>"execution_mode": "program"</code> вместо <code>args</code> используйте <code>input</code> (текст для stdin), а поля <code>function_*</code> не нужны. Поле <code>quiz_questions</code> можно опустить или оставить пустым списком. Кнопка «JSON ↓» у любой задачи в списке ниже выгружает её описание в таком же формате — файл можно править и загружать обратно.</p>
         </details>
     </details>
 </section>
@@ -104,7 +104,7 @@
         <div>
             <h2>Задачи модуля</h2>
             <p class="muted">Выберите задачу, чтобы прочитать условие и открыть редактор кода.</p>
-            {% if user.is_superuser or module.created_by_id == user.id %}<p class="muted" style="font-size: .85rem; margin: 6px 0 0;">💡 Перетаскивайте задачи мышью, чтобы изменить порядок — он сохранится автоматически.</p>{% endif %}
+            {% if user.is_superuser or module.created_by_id == user.id %}<p class="note">💡 Перетаскивайте задачи мышью, чтобы изменить порядок — он сохранится автоматически.</p>{% endif %}
         </div>
         <span class="status pending">{{ tasks|length }} задач</span>
     </div>
@@ -113,7 +113,7 @@
         <article class="task-row" data-task-id="{{ task.id }}">
             <div>
                 <h3><a href="{% url 'task_editor' task.id %}">{{ forloop.counter }}. {{ task.title }}</a></h3>
-                <p class="muted" style="margin-bottom: 8px;">{{ task.description|truncatechars:120 }}</p>
+                <p class="muted mb-sm">{{ task.description|truncatechars:120 }}</p>
                 {% if task.id in completed_task_ids %}
                     <span class="status done">✓ Выполнено</span>
                 {% else %}
@@ -125,7 +125,7 @@
                 {% endif %}
                 {% endwith %}
             </div>
-            <div class="actions" style="margin-top: 0;">
+            <div class="actions mt-0">
                 <a class="button secondary" href="{% url 'task_editor' task.id %}">Открыть задачу →</a>
                 {% if user.is_superuser or module.created_by_id == user.id %}
                     <a class="button secondary" href="{% url 'edit_task' task.id %}">Редактировать</a>
@@ -136,13 +136,13 @@
                     </form>
                     <form method="post" action="{% url 'delete_task' task.id %}" onsubmit="return confirm('Удалить задачу и прогресс учеников по ней?');">
                         {% csrf_token %}
-                        <button class="button" type="submit" style="background: #b42318; border-color: #b42318;">Удалить</button>
+                        <button class="button danger" type="submit">Удалить</button>
                     </form>
                 {% endif %}
             </div>
         </article>
     {% empty %}
-        <div style="padding: 24px 0; text-align: center;">
+        <div class="empty-state">
             <h3>В этом модуле пока нет задач</h3>
             <p class="muted">Когда задачи появятся, они будут отображаться здесь.</p>
             {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}

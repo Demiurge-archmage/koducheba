@@ -9,6 +9,7 @@
 
     const searchUrl = form.dataset.searchUrl;
     const csrfInput = csrfForm.querySelector('[name="csrfmiddlewaretoken"]');
+    const { apiFetch } = window.LearningCore;
     let timer = null;
     let controller = null;
     let requestNumber = 0;
@@ -31,11 +32,10 @@
         const fragment = document.createDocumentFragment();
         for (const student of items) {
             const row = document.createElement('div');
-            row.className = 'task-row';
-            row.style.cssText = 'padding: 14px 0; border-top: 1px solid var(--border);';
+            row.className = 'task-row row-divider';
 
             const details = document.createElement('div');
-            details.style.cssText = 'flex: 1; min-width: 0;';
+            details.className = 'flex-fill';
             const name = document.createElement('strong');
             name.textContent = student.name;
             const metadata = document.createElement('div');
@@ -80,14 +80,10 @@
         try {
             const url = new URL(searchUrl, window.location.href);
             url.searchParams.set('q', query);
-            const response = await fetch(url, {
-                method: 'GET',
+            const data = await apiFetch(url.href, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 signal: controller.signal,
-                credentials: 'same-origin'
             });
-            if (!response.ok) throw new Error('Не удалось выполнить поиск.');
-            const data = await response.json();
             if (currentRequest !== requestNumber) return;
             renderResults(data.results || []);
             status.textContent = `Найдено: ${(data.results || []).length}`;
@@ -119,8 +115,7 @@
     function addPendingRow(name, invitedAt) {
         if (!pendingList) return;
         const row = document.createElement('div');
-        row.className = 'task-row';
-        row.style.cssText = 'padding: 12px 0; border-top: 1px solid var(--border);';
+        row.className = 'task-row row-divider-sm';
         const details = document.createElement('div');
         const strong = document.createElement('strong');
         strong.textContent = name;
@@ -148,14 +143,11 @@
         const button = inviteForm.querySelector('button[type="submit"]');
         if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
         try {
-            const response = await fetch(inviteForm.action, {
+            const data = await apiFetch(inviteForm.action, {
                 method: 'POST',
                 body: new FormData(inviteForm),
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                credentials: 'same-origin'
             });
-            const data = await response.json().catch(() => null);
-            if (!response.ok || !data) throw new Error('request failed');
             status.textContent = data.message;
             const row = inviteForm.closest('.task-row');
             if (row) row.remove();

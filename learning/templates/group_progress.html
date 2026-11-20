@@ -9,29 +9,31 @@
 {% endblock %}
 
 {% block content %}
-<div class="actions" style="margin-top: 0; margin-bottom: 18px;"><a class="button secondary" href="{% url 'study_group_detail' group.id %}">← Управление группой</a></div>
+<div class="actions mt-0 mb-lg"><a class="button secondary" href="{% url 'study_group_detail' group.id %}">← Управление группой</a></div>
 
-<section class="card hero-card" style="margin-bottom: 24px;">
+<section class="card hero-card page-hero">
     <div class="eyebrow">Успеваемость</div>
-    <h1 style="font-size: clamp(2rem, 4vw, 3rem);">{{ group.name }}</h1>
-    <p class="muted" style="margin-bottom: 0;">Кто решил, кто застрял и сколько попыток уходит на каждую задачу. Комментарий, оставленный здесь, ученик увидит на странице задачи и получит письмо.</p>
+    <h1 class="page-title-sm">{{ group.name }}</h1>
+    <p class="muted mb-0">Кто решил, кто застрял и сколько попыток уходит на каждую задачу. Комментарий, оставленный здесь, ученик увидит на странице задачи и получит письмо.</p>
 </section>
 
 {% if stuck_students %}
-<section class="card" style="margin-bottom: 24px; border-color: var(--warning-text);">
+<section class="card page-hero card-warning">
     <div class="eyebrow">Требуют внимания</div>
-    <h2 style="margin-top: 8px;">Застрявшие ученики</h2>
+    <h2 class="section-title">Застрявшие ученики</h2>
     <p class="muted">Есть отправки, но ни одной выполненной задачи:</p>
+    <div class="chip-row">
     {% for student in stuck_students %}
-    <span class="status pending" style="margin: 0 8px 8px 0;">{{ student.full_name|default:student.username }}</span>
+    <span class="status pending">{{ student.full_name|default:student.username }}</span>
     {% endfor %}
+    </div>
 </section>
 {% endif %}
 
-<section class="card" style="margin-bottom: 24px;">
-    <div class="section-heading" style="margin-bottom: 12px;">
+<section class="card page-hero">
+    <div class="section-heading mb-md">
         <div><h2>Ученики × задачи</h2></div>
-        <p class="muted" style="margin: 0;">✓ — выполнено · число — попытки отправки</p>
+        <p class="muted mt-0">✓ — выполнено · число — попытки отправки</p>
     </div>
     {% if tasks %}
     <div class="progress-table-wrapper">
@@ -41,7 +43,7 @@
                     <th class="student-cell">Ученик</th>
                     {% for item in task_stats %}
                     <th title="Модуль: {{ item.task.module.title }}">{{ forloop.counter }}. {{ item.task.title|truncatechars:24 }}<br>
-                        <span style="font-weight: 500; color: var(--muted); font-size: .75rem;">решили {{ item.solved }}/{{ matrix|length }} · ср. {{ item.avg_attempts|floatformat:1 }} поп.</span>
+                        <span class="th-sub">решили {{ item.solved }}/{{ matrix|length }} · ср. {{ item.avg_attempts|floatformat:1 }} поп.</span>
                     </th>
                     {% endfor %}
                     <th>Всего</th>
@@ -65,7 +67,7 @@
                         {% if cell.comment %}
                         <div class="comment-view">{{ cell.comment.text|truncatechars:80 }}</div>
                         {% endif %}
-                        <form method="post" action="{% url 'save_task_comment' group.id cell.task.id row.student.id %}" id="comment-{{ cell.task.id }}-{{ row.student.id }}" class="comment-form" hidden style="margin-top: 6px;">
+                        <form method="post" action="{% url 'save_task_comment' group.id cell.task.id row.student.id %}" id="comment-{{ cell.task.id }}-{{ row.student.id }}" class="comment-form" hidden>
                             {% csrf_token %}
                             <textarea name="text" maxlength="2000" placeholder="Подсказка или разбор ошибки для ученика">{{ cell.comment.text|default:"" }}</textarea>
                             <button class="small-button" type="submit">Сохранить комментарий</button>

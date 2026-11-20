@@ -27,13 +27,18 @@
             : '[{"input":"2 3","expected":"5","visibility":"public","points":1}]';
     }
 
-    document.getElementById('fill-program-example').addEventListener('click', () => {
+    const onClick = (id, handler) => {
+        const element = document.getElementById(id);
+        if (element) element.addEventListener('click', handler);
+    };
+
+    onClick('fill-program-example', () => {
         mode.value = 'program';
         tests.value = programExample;
         update();
         tests.focus();
     });
-    document.getElementById('fill-function-example').addEventListener('click', () => {
+    onClick('fill-function-example', () => {
         mode.value = 'function';
         document.getElementById('function_name').value = 'add_numbers';
         document.getElementById('function_parameters').value = '["a", "b"]';
@@ -49,9 +54,11 @@
         quizField.value = quizExample;
         quizField.focus();
     };
-    document.getElementById('fill-quiz-example').addEventListener('click', fillQuizExample);
-    const fillQuizHelp = document.getElementById('fill-quiz-help-example');
-    if (fillQuizHelp) fillQuizHelp.addEventListener('click', fillQuizExample);
+    // Кнопки-примеры бланка есть не во всех вариантах формы — подключаем мягко.
+    if (quizField) {
+        onClick('fill-quiz-example', fillQuizExample);
+        onClick('fill-quiz-help-example', fillQuizExample);
+    }
 
     mode.addEventListener('change', update);
     if (expectedWrap) tests.addEventListener('input', update);

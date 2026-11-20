@@ -302,3 +302,92 @@ body[data-theme="dark"] .execution-help summary { background: var(--surface-alt)
 /* Индикатор ожидания (вращающийся символ) в статусах. */
 .spin { display: inline-block; animation: kimi-spin 1s linear infinite; }
 @keyframes kimi-spin { to { transform: rotate(360deg); } }
+
+/* --- Общие компоненты и помощники (бывшие inline-стили шаблонов) --- */
+/* Отступы: единая шкала вместо разрозненных пиксельных значений. */
+.mt-0 { margin-top: 0; } .mb-0 { margin-bottom: 0; }
+.mt-sm { margin-top: 8px; } .mb-sm { margin-bottom: 8px; }
+.mt-md { margin-top: 12px; } .mb-md { margin-bottom: 12px; }
+.mt-lg { margin-top: 16px; } .mb-lg { margin-bottom: 16px; }
+.mt-xl { margin-top: 24px; } .mb-xl { margin-bottom: 24px; }
+.mt-xxl { margin-top: 28px; }
+.mt-section { margin-top: 34px; }
+.fw-med { font-weight: 500; }
+.fs-sm { font-size: .9rem; }
+.flex-fill { flex: 1; min-width: 0; }
+.flex-center { display: flex; justify-content: center; }
+/* Заголовок страницы: ссылка «назад» + hero-карточка. */
+.back-link { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 20px; }
+.page-hero { margin-bottom: 24px; }
+.page-title-sm { font-size: clamp(2rem, 4vw, 2.8rem); }
+/* Пустое состояние списков и страниц. */
+.empty-state { text-align: center; padding: 44px 24px; }
+.empty-state-lg { padding: 48px 24px; }
+.empty-state-icon { font-size: 2.5rem; margin-bottom: 12px; }
+.empty-state-icon-lg { font-size: 3rem; }
+.required-mark { color: var(--danger); }
+/* Прогресс-бар. */
+.progress-track { height: 8px; border-radius: 999px; overflow: hidden; }
+.progress-track.progress-lg { height: 10px; }
+.progress-fill { height: 100%; width: 100%; max-width: 100%; background: var(--primary); border-radius: inherit; }
+.progress-fill.animated { transition: width .25s ease; }
+.progress-caption { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .92rem; margin-bottom: 8px; }
+/* Кнопка опасного действия (удаление). */
+.button.danger, button.button.danger { background: #b42318; border-color: #b42318; }
+.button.danger:hover, button.button.danger:hover { background: #9d2015; border-color: #9d2015; }
+[data-theme="dark"] .button.danger, body[data-theme="dark"] .button.danger,
+[data-theme="dark"] button.button.danger, body[data-theme="dark"] button.button.danger { background: #b42318; border-color: #b42318; }
+/* Пример JSON в раскрывающихся подсказках. */
+.code-sample { overflow-x: auto; padding: 14px 16px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font-size: .88rem; line-height: 1.55; white-space: pre; }
+/* Раскрывающаяся подсказка на страницах (общий каркас soft-panel). */
+details.soft-panel { border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+.summary-link { cursor: pointer; font-weight: 700; color: var(--primary); }
+.summary-title { font-size: 1.15rem; font-weight: 800; }
+.section-heading.v-center { align-items: center; margin-bottom: 0; }
+.module-title { font-size: 1.3rem; margin-top: 8px; }
+/* Строка выбора элемента с дедлайном (назначения группе). */
+.choice-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.choice-label { display: flex; align-items: flex-start; gap: 10px; margin: 0; flex: 1; min-width: 220px; font-weight: 500; }
+.choice-label input[type="checkbox"] { margin-top: 6px; width: auto; }
+.choice-meta { display: block; color: var(--muted); font-weight: 400; }
+.deadline-label { margin: 0; font-weight: 500; font-size: .85rem; display: flex; align-items: center; gap: 6px; }
+.deadline-input { width: 170px; padding: 7px 9px; }
+/* Разделительная строка в списках (результаты поиска, состав группы). */
+.row-divider { padding: 14px 0; border-top: 1px solid var(--border); }
+.row-divider-sm { padding: 12px 0; border-top: 1px solid var(--border); }
+/* Формы фильтров и компактных настроек. */
+.filter-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.auto-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; }
+.input-with-button { display: flex; gap: 8px; align-items: center; }
+.input-with-button input { flex: 1; }
+.check-label { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.check-label input[type="checkbox"] { width: auto; }
+.check-label-top { display: flex; align-items: flex-start; gap: 10px; font-weight: 500; }
+.check-label-top input[type="checkbox"] { width: auto; margin-top: 6px; }
+/* Плашки-статусы в переносимом ряду. */
+.chip-row .status { margin: 0 8px 8px 0; }
+/* Панель «об опечатках»: заголовок секции внутри карточки. */
+.section-title { margin-top: 8px; }
+.th-sub { font-weight: 500; color: var(--muted); font-size: .75rem; }
+.note { font-size: .88rem; color: var(--muted); margin: 7px 0 0; }
+.char-counter { font-size: .82rem; color: var(--muted); margin: 4px 0 0; }
+.form-narrow { max-width: 340px; }
+.form-subcard { padding: 16px; margin-bottom: 18px; }
+.stack-tight { gap: 10px; }
+.text-limit { max-width: 800px; }
+.min-w-220 { min-width: 220px; }
+.card-title { font-size: 1.2rem; margin-bottom: 5px; }
+.card-warning { border-color: var(--warning-text); }
+.split-row { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.divider-row { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+/* Пагинация. */
+.pagination { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+.stack-span { grid-column: 1 / -1; }
+.teacher-comment { border-left: 4px solid var(--primary); padding: 18px 20px; }
+/* Главная страница. */
+.hero-jumbo { padding: clamp(28px, 7vw, 76px); }
+.hero-lead { max-width: 680px; font-size: 1.15rem; }
+@media (max-width: 760px) {
+    .deadline-input { width: 100%; }
+    .deadline-label { width: 100%; align-items: stretch; flex-direction: column; }
+}
