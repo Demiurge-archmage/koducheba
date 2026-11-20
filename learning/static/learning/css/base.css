@@ -808,12 +808,26 @@ body[data-theme="dark"] input[type="search"] {
     align-items: flex-start;
     flex-direction: column;
   }
+  /* В колонке flex-элемент с текстом иначе растягивается по ширине
+     неразрывного содержимого и ломает вёрстку — фиксируем ширину. */
+  .task-row > div:first-child,
+  .section-heading > div:first-child {
+    width: 100%;
+    min-width: 0;
+  }
   .task-row .button {
     width: 100%;
   }
+  /* Кнопки действий строки — всегда на всю ширину, включая кнопки
+     внутри форм (дублировать/удалить). */
   .task-row .actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+  .task-row .actions form {
+    margin: 0;
+    display: flex;
   }
   .section-heading .actions {
     width: 100%;
