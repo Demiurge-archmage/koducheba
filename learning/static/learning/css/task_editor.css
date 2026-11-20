@@ -14,7 +14,3 @@
 .quiz-option.wrong { border-color: var(--danger-border); background: var(--danger-card); color: var(--danger); }
 .quiz-result { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--surface-alt); border: 1px solid var(--border); font-weight: 650; }
 .quiz-locked { text-align: center; color: var(--muted); padding: 6px 0 2px; }
-/* На широких экранах условие и редактор кода располагаются в две колонки. */
-@media (min-width: 1500px) {
-    #editor-stack { grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr); align-items: start; }
-}

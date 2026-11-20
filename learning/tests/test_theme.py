@@ -1,5 +1,5 @@
-from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
+from django.test import Client, TestCase
 from django.urls import reverse
 
 User = get_user_model()
@@ -34,32 +34,29 @@ class ThemeFixTests(TestCase):
         self.assertEqual(resp.cookies["ui_theme"].value, "light")
 
     def test_legacy_auto_mode_treated_as_light(self):
-        # «Авто» убран: старое значение cookie/user не должно попадать в разметку.
         self.client.cookies["ui_theme"] = "auto"
         page = self.client.get("/")
         self.assertContains(page, 'data-theme="light"')
         self.assertNotContains(page, 'data-theme="auto"')
-        self.assertNotContains(page, "theme-state")  # подпись режима «Авто» больше не выводится
+        self.assertNotContains(page, "theme-state")
 
     def test_default_theme_is_light_and_button_alternates(self):
-        # Гость видит светлую тему; кнопка в меню появляется только у авторизованных.
         page = self.client.get("/")
         self.assertContains(page, 'data-theme="light"')
         self.client.login(username="student", password="pass1234")
         page = self.client.get("/")
         self.assertContains(page, 'data-theme="light"')
-        self.assertContains(page, 'value="dark"')  # следующий режим — тёмный
+        self.assertContains(page, 'value="dark"')
         self.client.cookies["ui_theme"] = "dark"
         dark_page = self.client.get("/")
         self.assertContains(dark_page, 'data-theme="dark"')
-        self.assertContains(dark_page, 'value="light"')  # следующий режим — светлый
+        self.assertContains(dark_page, 'value="light"')
 
     def test_set_theme_saves_for_user(self):
         self.client.login(username="student", password="pass1234")
         resp = self.client.post(reverse("set_theme"), {"mode": "dark"})
         self.user.refresh_from_db()
         self.assertEqual(self.user.theme_mode, "dark")
-        # страница после переключения отрисована в тёмной теме
         page = self.client.get("/")
         self.assertContains(page, 'data-theme="dark"')
 

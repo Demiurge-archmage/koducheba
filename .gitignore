@@ -1,5 +1,7 @@
 __pycache__/
 *.pyc
+.venv/
+.playwright-browsers/
 
 # Локальные файлы окружения с секретами
 .env

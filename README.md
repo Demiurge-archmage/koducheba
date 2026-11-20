@@ -148,3 +148,26 @@ python3 -c "import secrets; print('RUNNER_TOKEN=' + secrets.token_urlsafe(48))"
   проверяются по белым спискам (см. `learning/theme.py`, `set_theme`,
   валидацию языков в `views.py`).
 - Тесты запускаются в отдельной тестовой базе и не трогают данные `db`.
+
+### Проверки
+
+Django-тесты в контейнерном окружении:
+
+```bash
+docker compose exec web python manage.py test learning
+```
+
+Runner-тесты и браузерные проверки используют зависимости для разработки:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m unittest discover -s runner/tests -v
+
+PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers python -m playwright install chromium
+RUN_BROWSER_TESTS=1 PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers python manage.py test learning.tests.test_browser
+```
+
+Без `RUN_BROWSER_TESTS=1` браузерные проверки пропускаются. В CI обычные тесты,
+тесты runner и браузерная проверка раскладки редактора запускаются на Python 3.13.

@@ -1,0 +1,4 @@
+-r requirements.txt
+
+docker>=7.1,<8.0
+playwright>=1.49,<2.0

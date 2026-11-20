@@ -18,7 +18,7 @@ jobs:
           - "5432:5432"
         options: >-
           --health-cmd "pg_isready -U learning -d learning"
-          --health-interval 5s
+          --health-interval 10s
           --health-timeout 5s
           --health-retries 10
       redis:
@@ -27,7 +27,7 @@ jobs:
           - "6379:6379"
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 5s
+          --health-interval 10s
           --health-timeout 3s
           --health-retries 10
     env:
@@ -45,8 +45,29 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
+          python-version: "3.13"
       - name: Install dependencies
-        run: pip install -r requirements.txt
-      - name: Run tests on PostgreSQL
+        run: pip install -r requirements-dev.txt
+      - name: Run Django tests on PostgreSQL
         run: python manage.py test learning
+      - name: Run runner unit tests
+        run: python -m unittest discover -s runner/tests -v
+
+  browser:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci-test-key-not-a-real-secret
+      ALLOWED_HOSTS: 127.0.0.1,localhost
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+      RUN_BROWSER_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Run browser layout tests
+        run: python manage.py test learning.tests.test_browser
