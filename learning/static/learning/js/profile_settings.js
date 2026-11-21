@@ -25,19 +25,19 @@
   const panels = document.querySelectorAll("[data-tab-panel]");
   if (tabs.length && panels.length) {
     const select = (name, { updateHash = true } = {}) => {
-      tabs.forEach(tab => {
+      tabs.forEach((tab) => {
         const active = tab.dataset.tab === name;
         tab.setAttribute("aria-selected", active ? "true" : "false");
         tab.tabIndex = active ? 0 : -1;
       });
-      panels.forEach(panel => {
+      panels.forEach((panel) => {
         panel.hidden = panel.dataset.tabPanel !== name;
       });
       if (updateHash) history.replaceState(null, "", `#${name}`);
     };
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => select(tab.dataset.tab));
-      tab.addEventListener("keydown", event => {
+      tab.addEventListener("keydown", (event) => {
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
         event.preventDefault();
         const next = (index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
@@ -49,7 +49,7 @@
     const fromHash = location.hash.slice(1);
     const forced = document.querySelector(".tab-panel [name='code']") ? "account" : null;
     const initial = forced || fromQuery || fromHash;
-    const valid = [...tabs].some(tab => tab.dataset.tab === initial);
+    const valid = [...tabs].some((tab) => tab.dataset.tab === initial);
     select(valid ? initial : tabs[0].dataset.tab, { updateHash: valid && !forced && !fromQuery });
   }
 })();
