@@ -10,6 +10,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, password_validation, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
@@ -33,6 +34,10 @@ DEVICE_MAX_AGE = 60 * 60 * 24 * 30  # 30 days
 
 def _hash_secret(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+class EmailCodeThrottleError(Exception):
+    """Превышен лимит отправок кода на один адрес."""
 
 
 def _send_auth_email(user, subject, body):
@@ -77,6 +82,14 @@ def _trust_current_device(response, user):
 
 
 def _issue_session_email_code(request, user, purpose, subject, intro, recipient=None):
+    # Дроссель отправок на один адрес: без него формы с кодом (регистрация,
+    # смена логина/пароля) можно использовать для бомбежки чужой почты.
+    recipient_email = (recipient or user.email or "").lower()
+    throttle_key = f"email-code:{purpose}:{recipient_email}"
+    sent = cache.get(throttle_key, 0)
+    if sent >= 3:
+        raise EmailCodeThrottleError("Код уже отправлен. Подождите несколько минут перед повторной отправкой.")
+    cache.set(throttle_key, sent + 1, 600)
     code = f"{secrets.randbelow(1_000_000):06d}"
     request.session[f"{purpose}_code_hash"] = _hash_secret(code)
     request.session[f"{purpose}_expires"] = (timezone.now() + timedelta(minutes=10)).timestamp()
@@ -104,6 +117,7 @@ def _check_session_email_code(request, purpose, code):
     return True
 
 
+@rate_limit("register", limit=5, window_seconds=600)
 def register(request):
     if request.method != "POST":
         return render(request, "register.html")
@@ -121,9 +135,24 @@ def register(request):
     except ValidationError:
         messages.error(request, "Введите корректный адрес электронной почты.")
         return redirect("register")
-    if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
-        messages.error(request, "Аккаунт с такой электронной почтой уже существует.")
-        return redirect("register")
+    existing = User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).first()
+    if existing:
+        # Не раскрываем, занят ли адрес: ответ и редирект одинаковые для всех.
+        # Владельцу адреса отправляем уведомление — если это он, подскажет войти.
+        try:
+            send_mail(
+                "Попытка регистрации на КодУчёбе",
+                "Здравствуйте!\n\nКто-то (возможно, вы) указал этот адрес при регистрации на сайте КодУчёба."
+                " Аккаунт с такой почтой уже существует. Если это были вы — войдите с прежним паролем."
+                " Если нет — просто проигнорируйте это письмо.",
+                settings.DEFAULT_FROM_EMAIL,
+                [email],
+                fail_silently=True,
+            )
+        except Exception:
+            logger.exception("Не удалось отправить уведомление о повторной регистрации")
+        messages.success(request, "Если этот адрес ещё не занят, мы отправили шестизначный код на вашу почту.")
+        return redirect("verify_email_code")
     candidate = User(username=email, email=email, full_name=full_name)
     try:
         password_validation.validate_password(password, user=candidate)
@@ -153,6 +182,13 @@ def register(request):
         )
         messages.success(request, "Мы отправили шестизначный код на вашу почту.")
         return redirect("verify_email_code")
+    except EmailCodeThrottleError as exc:
+        logger.info("Дроссель кодов при регистрации: %s", exc)
+        if user:
+            user.delete()
+        request.session.pop("registration_user_id", None)
+        messages.error(request, str(exc))
+        return redirect("register")
     except Exception:
         logger.exception("Не удалось отправить код подтверждения регистрации")
         if user:
@@ -447,6 +483,10 @@ def profile_settings(request):
                     "Код изменения данных аккаунта",
                     "Подтвердите изменение логина или пароля кодом из письма.",
                 )
+            except EmailCodeThrottleError as exc:
+                request.session.pop("profile_pending", None)
+                messages.error(request, str(exc))
+                return redirect("profile_settings")
             except Exception:
                 request.session.pop("profile_pending", None)
                 messages.error(request, "Не удалось отправить код на текущую почту.")
@@ -474,6 +514,9 @@ def profile_settings(request):
                         "Введите код для подтверждения нового адреса.",
                         recipient=username,
                     )
+                except EmailCodeThrottleError as exc:
+                    messages.error(request, str(exc))
+                    return render(request, "profile_settings.html", {"awaiting_code": True})
                 except Exception:
                     messages.error(request, "Не удалось отправить код на новый адрес.")
                     return render(request, "profile_settings.html", {"awaiting_code": True})

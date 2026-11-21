@@ -116,6 +116,9 @@ class PrivacyAndLimitsTests(TestCase):
     """Страницы ошибок, согласие на ПДн, удаление аккаунта, настройка писем, квоты."""
 
     def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
         self.student = User.objects.create_user(
             username="st@example.com", password="safe-password-123", full_name="Student", email_verified=True
         )
@@ -152,6 +155,62 @@ class PrivacyAndLimitsTests(TestCase):
         self.assertEqual(response.status_code, 302)
         user = User.objects.get(username="new@example.com")
         self.assertIsNotNone(user.personal_data_consent_at)
+
+    def test_duplicate_registration_does_not_reveal_account_existence(self):
+        response = self.client.post(
+            reverse("register"),
+            {
+                "full_name": "Student",
+                "email": "st@example.com",
+                "password": "safe-password-123",
+                "personal_data_consent": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("verify_email_code"))
+        # Уведомление владельцу адреса ушло, но новый аккаунт не создан.
+        self.assertEqual(User.objects.filter(username__iexact="st@example.com").count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Попытка регистрации", mail.outbox[0].subject)
+
+    def test_register_is_rate_limited(self):
+        for index in range(5):
+            response = self.client.post(
+                reverse("register"),
+                {
+                    "full_name": "User",
+                    "email": f"spam{index}@example.com",
+                    "password": "unique-password-42",
+                    "personal_data_consent": "on",
+                },
+            )
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.url, reverse("verify_email_code"))
+        # Шестая попытка с того же IP отклонена лимитом.
+        response = self.client.post(
+            reverse("register"),
+            {
+                "full_name": "User",
+                "email": "spam5@example.com",
+                "password": "unique-password-42",
+                "personal_data_consent": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("register"))
+        self.assertFalse(User.objects.filter(username="spam5@example.com").exists())
+
+    def test_email_code_sending_is_throttled_per_address(self):
+        from django.core.cache import cache
+
+        from learning.views.auth import EmailCodeThrottleError, _issue_session_email_code
+
+        cache.clear()
+        request = type("R", (), {"session": {}})()
+        for _ in range(3):
+            _issue_session_email_code(request, self.student, "profile", "Тема", "Введите код.")
+        with self.assertRaises(EmailCodeThrottleError):
+            _issue_session_email_code(request, self.student, "profile", "Тема", "Введите код.")
 
     def test_delete_account_with_wrong_password_rejected(self):
         self.client.force_login(self.student)
