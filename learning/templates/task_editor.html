@@ -16,34 +16,6 @@
     <a href="#" data-action="history-back" class="muted">← Назад</a>
     <div class="eyebrow mt-lg">Практическое задание</div>
     <h1 class="page-title-sm">{{ task.title }}</h1>
-    {% if prev_task or next_task %}
-      <nav class="task-nav" aria-label="Навигация по задачам модуля">
-        {% if prev_task %}
-          <a class="button secondary task-nav-button"
-             href="{% url 'task_editor' prev_task.id %}">← Предыдущая задача</a>
-        {% else %}
-          <span class="button secondary task-nav-button"
-                aria-disabled="true"
-                disabled>← Предыдущая задача</span>
-        {% endif %}
-        {% if next_task %}
-          {% if next_unlocked %}
-            <a class="button task-nav-button task-nav-next"
-               href="{% url 'task_editor' next_task.id %}">Следующая задача →</a>
-          {% else %}
-            <span class="button task-nav-button task-nav-next"
-                  data-next-task="{% url 'task_editor' next_task.id %}"
-                  aria-disabled="true"
-                  disabled
-                  title="Следующая задача откроется после решения текущей">🔒 Следующая задача →</span>
-          {% endif %}
-        {% else %}
-          <span class="button task-nav-button task-nav-next"
-                aria-disabled="true"
-                disabled>Следующая задача →</span>
-        {% endif %}
-      </nav>
-    {% endif %}
   </div>
   <div class="stack" id="editor-stack">
     {% if teacher_comment or deadline %}
@@ -98,6 +70,35 @@
                   type="button"
                   {% if not saved_code %}disabled{% endif %}>Начать заново</button>
         </div>
+        {% if prev_task or next_task %}
+          <nav class="task-nav task-nav-inline"
+               aria-label="Навигация по задачам модуля">
+            {% if prev_task %}
+              <a class="button secondary task-nav-button"
+                 href="{% url 'task_editor' prev_task.id %}">← Предыдущая задача</a>
+            {% else %}
+              <span class="button secondary task-nav-button"
+                    aria-disabled="true"
+                    disabled>← Предыдущая задача</span>
+            {% endif %}
+            {% if next_task %}
+              {% if next_unlocked %}
+                <a class="button task-nav-button task-nav-next"
+                   href="{% url 'task_editor' next_task.id %}">Следующая задача →</a>
+              {% else %}
+                <span class="button task-nav-button task-nav-next"
+                      data-next-task="{% url 'task_editor' next_task.id %}"
+                      aria-disabled="true"
+                      disabled
+                      title="Следующая задача откроется после решения текущей">🔒 Следующая задача →</span>
+              {% endif %}
+            {% else %}
+              <span class="button task-nav-button task-nav-next"
+                    aria-disabled="true"
+                    disabled>Следующая задача →</span>
+            {% endif %}
+          </nav>
+        {% endif %}
       </form>
       {% if task.execution_mode == "program" %}
         <details class="execution-help">
