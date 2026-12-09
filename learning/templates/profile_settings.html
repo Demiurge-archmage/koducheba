@@ -33,7 +33,7 @@
           <button class="button" type="submit">Подтвердить изменения</button>
         </form>
       {% else %}
-        <p class="muted">Отображаемое имя меняется сразу. Для изменения логина или пароля потребуется подтверждение по электронной почте.</p>
+        <p class="muted">Отображаемое имя меняется сразу. Для изменения логина или пароля потребуется подтверждение по электронной почте. Ваш идентификатор пользователя: <strong>{{ user.id }}</strong>.</p>
         <form method="post">
           {% csrf_token %}
           <input type="hidden" name="action" value="save_name">
