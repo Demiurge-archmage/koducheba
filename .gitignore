@@ -12,3 +12,4 @@ koducheba-hosting.zip
 koducheba-hosting/
 .tools-venv/
 .test-venv/
+.~lock.*#
