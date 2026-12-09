@@ -28,6 +28,81 @@
   // Общий помощник fetch: CSRF, JSON и единая обработка ошибок (js/core.js).
   const { apiFetch } = window.LearningCore;
 
+  const languageInput = document.getElementById("language");
+
+  // Редактор кода: CodeMirror (нумерация строк, подсветка синтаксиса,
+  // автодополнение). Текстarea остаётся источником истины — CodeMirror
+  // синхронизирует её значение, остальной код страницы не меняется.
+  // Если статика редактора не загрузилась, работает обычное поле ввода.
+  const CM_MODES = {
+    python: "python",
+    javascript: "javascript",
+    java: "text/x-java",
+    csharp: "text/x-csharp",
+    cpp: "text/x-c++src",
+    rust: "rust",
+  };
+  let cmEditor = null;
+  if (window.CodeMirror) {
+    const initialLanguage = languageInput ? languageInput.value : "python";
+    const isDark = () => document.documentElement.dataset.theme === "dark";
+    cmEditor = window.CodeMirror.fromTextArea(codeInput, {
+      mode: CM_MODES[initialLanguage] || "python",
+      theme: isDark() ? "material-darker" : "default",
+      lineNumbers: true,
+      indentUnit: 4,
+      tabSize: 4,
+      indentWithTabs: false,
+      matchBrackets: true,
+      autoCloseBrackets: true,
+      placeholder: codeInput.placeholder,
+      extraKeys: {
+        // Ctrl+Пробел — автодополнение из слов текущего кода.
+        "Ctrl-Space": "autocomplete",
+        // Tab всё так же вставляет четыре пробела.
+        Tab: (cm) => {
+          if (cm.somethingSelected()) {
+            cm.indentSelection("add");
+          } else {
+            const indent = "    ";
+            const pos = cm.getCursor();
+            cm.replaceSelection(indent);
+            cm.setCursor({ line: pos.line, ch: pos.ch + indent.length });
+          }
+        },
+      },
+    });
+    if (window.CodeMirror.hint && window.CodeMirror.hint.anyword) {
+      cmEditor.on("inputRead", (cm, change) => {
+        // Подсказки по мере ввода: только для «словесных» изменений,
+        // чтобы не дёргать список на каждый Enter или пробел.
+        if (!change || change.text.length !== 1 || !/[\wа-яА-Я]/.test(change.text[0])) return;
+        if (cm.state.completionActive) return;
+        const token = cm.getTokenAt(cm.getCursor());
+        if (!token || (token.string || "").length < 2) return;
+        cm.showHint({ hint: window.CodeMirror.hint.anyword, completeSingle: false });
+      });
+    }
+    cmEditor.on("change", () => {
+      // fromTextArea не копирует содержимое в textarea автоматически —
+      // делаем это вручную, чтобы остальной код читал актуальное значение.
+      cmEditor.save();
+      dirty = true;
+    });
+    // Смена языка задачи переключает подсветку синтаксиса.
+    if (languageInput) {
+      languageInput.addEventListener("change", () => {
+        cmEditor.setOption("mode", CM_MODES[languageInput.value] || "python");
+        cmEditor.focus();
+      });
+    }
+    // Следим за сменой светлой/тёмной темы и перекрашиваем редактор.
+    const themeObserver = new MutationObserver(() => {
+      cmEditor.setOption("theme", isDark() ? "material-darker" : "default");
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+
   // Отслеживание несохранённых изменений: при уходе со страницы браузер
   // покажет подтверждение, пока код изменён и не сохранён.
   let dirty = false;
@@ -78,6 +153,7 @@
       try {
         await apiFetch(CONFIG.urls.reset, { method: "POST", body: { task_id: taskId } });
         codeInput.value = "";
+        if (cmEditor) cmEditor.setValue("");
         dirty = false;
         setStatus("Редактор очищен. Можно начинать заново.", "pending");
       } catch (error) {
@@ -86,8 +162,6 @@
       }
     });
   }
-
-  const languageInput = document.getElementById("language");
 
   let renderResults = (data) => {
     const results = Array.isArray(data.results) ? data.results : [];
@@ -138,7 +212,18 @@
       }
       resultsList.appendChild(card);
     });
-    if (data.all_passed && data.new_completion) resultsSummary.textContent += " Задача отмечена как выполненная.";
+    if (data.all_passed && data.new_completion) {
+      resultsSummary.textContent += " Задача отмечена как выполненная.";
+      // Разблокируем «Следующая задача» без перезагрузки страницы.
+      const lockedNext = document.querySelector("[data-next-task][disabled]");
+      if (lockedNext && lockedNext.dataset.nextTask) {
+        const link = document.createElement("a");
+        link.className = "button task-nav-button task-nav-next";
+        link.href = lockedNext.dataset.nextTask;
+        link.textContent = "Следующая задача →";
+        lockedNext.replaceWith(link);
+      }
+    }
   };
 
   const pollSubmission = async (submissionId) => {

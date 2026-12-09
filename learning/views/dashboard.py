@@ -3,6 +3,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from ..models import (
@@ -151,6 +152,14 @@ def view_module(request, module_id):
             },
         },
     )
+
+
+@login_required
+def notifications_unread_count(request):
+    """JSON: число непрочитанных уведомлений. Опрашивается JS на всех
+    страницах, чтобы обновлять бейдж у кнопки профиля без перезагрузки."""
+    count = SiteNotification.objects.filter(recipient=request.user, is_read=False).count()
+    return JsonResponse({"unread": count})
 
 
 @login_required

@@ -20,6 +20,9 @@
             <details class="account-menu" data-account-menu>
               <summary class="account-trigger" aria-label="Открыть меню пользователя">
                 <span class="account-avatar" aria-hidden="true">👤</span>
+                <span class="account-notifications-badge"
+                      data-unread-badge
+                      {% if not unread_count %}hidden{% endif %}>{{ unread_count }}</span>
                 <span class="account-name">{{ user.full_name|default:user.username }}</span>
                 <span class="account-chevron" aria-hidden="true">▾</span>
               </summary>

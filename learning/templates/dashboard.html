@@ -100,39 +100,6 @@
     <p class="muted">Всего: {{ modules|length }}</p>
   </div>
   {% if is_student_view %}
-    <link rel="stylesheet" href="{% static 'learning/css/dashboard.css' %}">
-    <section class="card mb-xxl">
-      <div class="section-heading mb-md">
-        <div>
-          <div class="eyebrow">Ваша активность</div>
-          <h2 class="section-title">Статистика</h2>
-        </div>
-        <p class="muted mt-0">Решено задач всего: <strong>{{ stats.solved_total }}</strong></p>
-      </div>
-      <div class="stats-grid">
-        <div>
-          <p class="stats-label">Серия дней с решёнными задачами</p>
-          <p class="stats-streak">{{ stats.streak }} <span class="stats-streak-unit">дн.</span></p>
-          <p class="muted stats-hint">Решите хотя бы одну задачу сегодня, чтобы продолжить серию.</p>
-        </div>
-        <div>
-          <p class="stats-label">Решённые задачи по неделям (последние 12 недель)</p>
-          <div class="stats-chart"
-               role="img"
-               aria-label="График решённых задач по неделям">
-            {% for count in stats.week_counts %}
-              <div class="stats-bar{% if not count %} empty{% endif %}"
-                   title="Неделя {{ forloop.counter }}: {{ count }} задач"
-                   style="height: {% widthratio count stats.max_week 68 %}px;
-                          min-height: {% if count %}4{% else %}2{% endif %}px"></div>
-            {% endfor %}
-          </div>
-          <div class="stats-axis"><span>12 нед. назад</span><span>сейчас</span></div>
-        </div>
-      </div>
-    </section>
-  {% endif %}
-  {% if is_student_view %}
     {% for section in group_sections %}
       <details class="card mb-lg" {% if forloop.first %}open{% endif %}>
         <summary class="summary-link summary-title">{{ section.group.name }} <span class="muted fs-sm fw-med">— преподаватель: {{ section.group.teacher.full_name|default:section.group.teacher.username }} · {{ section.modules|length }} мод.</span></summary>
@@ -200,5 +167,38 @@
         {% if user.is_teacher or user.is_teacher_coordinator or user.is_superuser %}<div class="actions flex-center"><a class="button" href="{% url 'create_module' %}">Создать первый модуль</a></div>{% endif %}
       </section>
     {% endfor %}
+  {% endif %}
+  {% if is_student_view %}
+    <link rel="stylesheet" href="{% static 'learning/css/dashboard.css' %}">
+    <section class="card mb-xxl">
+      <div class="section-heading mb-md">
+        <div>
+          <div class="eyebrow">Ваша активность</div>
+          <h2 class="section-title">Статистика</h2>
+        </div>
+        <p class="muted mt-0">Решено задач всего: <strong>{{ stats.solved_total }}</strong></p>
+      </div>
+      <div class="stats-grid">
+        <div>
+          <p class="stats-label">Серия дней с решёнными задачами</p>
+          <p class="stats-streak">{{ stats.streak }} <span class="stats-streak-unit">дн.</span></p>
+          <p class="muted stats-hint">Решите хотя бы одну задачу сегодня, чтобы продолжить серию.</p>
+        </div>
+        <div>
+          <p class="stats-label">Решённые задачи по неделям (последние 12 недель)</p>
+          <div class="stats-chart"
+               role="img"
+               aria-label="График решённых задач по неделям">
+            {% for count in stats.week_counts %}
+              <div class="stats-bar{% if not count %} empty{% endif %}"
+                   title="Неделя {{ forloop.counter }}: {{ count }} задач"
+                   style="height: {% widthratio count stats.max_week 68 %}px;
+                          min-height: {% if count %}4{% else %}2{% endif %}px"></div>
+            {% endfor %}
+          </div>
+          <div class="stats-axis"><span>12 нед. назад</span><span>сейчас</span></div>
+        </div>
+      </div>
+    </section>
   {% endif %}
 {% endblock %}

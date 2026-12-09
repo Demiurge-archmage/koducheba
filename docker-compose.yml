@@ -40,7 +40,7 @@ services:
     env_file: .env
     command: sh -c "python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn learning_project.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
     ports:
-      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+      - "${BIND_IP:-127.0.0.1}:${WEB_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy

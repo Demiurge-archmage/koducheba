@@ -167,11 +167,58 @@ class PrivacyAndLimitsTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, reverse("verify_email_code"))
+        self.assertEqual(response.url, reverse("login"))
         # Уведомление владельцу адреса ушло, но новый аккаунт не создан.
         self.assertEqual(User.objects.filter(username__iexact="st@example.com").count(), 1)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("Попытка регистрации", mail.outbox[0].subject)
+
+    def test_reregistration_of_unverified_account_resends_code(self):
+        pending = User.objects.create_user(
+            username="pending@example.com",
+            email="pending@example.com",
+            password="old-password-11",
+            full_name="Pending",
+            email_verified=False,
+        )
+        response = self.client.post(
+            reverse("register"),
+            {
+                "full_name": "Pending Updated",
+                "email": "pending@example.com",
+                "password": "unique-password-42",
+                "personal_data_consent": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("verify_email_code"))
+        self.assertEqual(User.objects.filter(username__iexact="pending@example.com").count(), 1)
+        pending.refresh_from_db()
+        self.assertEqual(pending.full_name, "Pending Updated")
+        self.assertTrue(pending.check_password("unique-password-42"))
+        self.assertIn("Код", mail.outbox[-1].body)
+
+    def test_registration_code_can_be_confirmed_from_another_device(self):
+        self.client.post(
+            reverse("register"),
+            {
+                "full_name": "New User",
+                "email": "new@example.com",
+                "password": "unique-password-42",
+                "personal_data_consent": "on",
+            },
+        )
+        code = mail.outbox[-1].body.split("Код: ")[1][:6]
+        # «Другое устройство»: новый клиент без сессии регистрации.
+        other_device = self.client_class()
+        response = other_device.get(reverse("verify_email_code"))
+        self.assertContains(response, 'name="email"')
+        response = other_device.post(
+            reverse("verify_email_code"), {"email": "new@example.com", "code": code}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("dashboard"))
+        self.assertTrue(User.objects.get(username="new@example.com").email_verified)
 
     def test_register_is_rate_limited(self):
         for index in range(5):

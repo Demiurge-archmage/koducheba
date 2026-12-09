@@ -4,12 +4,46 @@
 {% block title %}{{ task.title }} — КодУчёба{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="{% static 'learning/css/task_editor.css' %}">
+  <link rel="stylesheet"
+        href="{% static 'learning/vendor/codemirror/lib_codemirror.min.css' %}">
+  <link rel="stylesheet"
+        href="{% static 'learning/vendor/codemirror/hint_show-hint.min.css' %}">
+  <link rel="stylesheet"
+        href="{% static 'learning/vendor/codemirror/theme_material-darker.min.css' %}">
 {% endblock %}
 {% block content %}
   <div class="mb-lg">
     <a href="#" data-action="history-back" class="muted">← Назад</a>
     <div class="eyebrow mt-lg">Практическое задание</div>
     <h1 class="page-title-sm">{{ task.title }}</h1>
+    {% if prev_task or next_task %}
+      <nav class="task-nav" aria-label="Навигация по задачам модуля">
+        {% if prev_task %}
+          <a class="button secondary task-nav-button"
+             href="{% url 'task_editor' prev_task.id %}">← Предыдущая задача</a>
+        {% else %}
+          <span class="button secondary task-nav-button"
+                aria-disabled="true"
+                disabled>← Предыдущая задача</span>
+        {% endif %}
+        {% if next_task %}
+          {% if next_unlocked %}
+            <a class="button task-nav-button task-nav-next"
+               href="{% url 'task_editor' next_task.id %}">Следующая задача →</a>
+          {% else %}
+            <span class="button task-nav-button task-nav-next"
+                  data-next-task="{% url 'task_editor' next_task.id %}"
+                  aria-disabled="true"
+                  disabled
+                  title="Следующая задача откроется после решения текущей">🔒 Следующая задача →</span>
+          {% endif %}
+        {% else %}
+          <span class="button task-nav-button task-nav-next"
+                aria-disabled="true"
+                disabled>Следующая задача →</span>
+        {% endif %}
+      </nav>
+    {% endif %}
   </div>
   <div class="stack" id="editor-stack">
     {% if teacher_comment or deadline %}
@@ -66,7 +100,7 @@
         </div>
       </form>
       {% if task.execution_mode == "program" %}
-        <details class="execution-help" open>
+        <details class="execution-help">
           <summary>Как проверяется режим «Программа»?</summary>
           <div class="help-body">
             <p>Проверяется <strong>вся программа целиком</strong>, а не отдельная функция. Для каждого теста система запускает твой код заново, передаёт тестовый текст в стандартный ввод и собирает всё, что программа печатает в стандартный вывод.</p>
@@ -227,5 +261,14 @@ fn main() {
         hasPrevQuiz: {{ quiz_submission|yesno:"true,false" }},
     };
   </script>
+  <script src="{% static 'learning/vendor/codemirror/lib_codemirror.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/python_python.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/javascript_javascript.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/clike_clike.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/mode_rust_rust.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/edit_closebrackets.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/edit_matchbrackets.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/hint_show-hint.min.js' %}"></script>
+  <script src="{% static 'learning/vendor/codemirror/hint_anyword.min.js' %}"></script>
   <script src="{% static 'learning/js/task_editor.js' %}"></script>
 {% endblock %}

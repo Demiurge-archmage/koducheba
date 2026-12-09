@@ -18,7 +18,7 @@ from .auth import (
 )
 from .coordinator import coordinator_panel
 from .core import error_400, error_403, error_404, error_500, index, set_theme
-from .dashboard import dashboard, notifications, view_module
+from .dashboard import dashboard, notifications, notifications_unread_count, view_module
 from .groups import (
     add_student_to_group,
     delete_study_group,
@@ -69,6 +69,7 @@ __all__ = [
     "dashboard",
     "view_module",
     "notifications",
+    "notifications_unread_count",
     "task_editor",
     "submit_quiz",
     "check_code",

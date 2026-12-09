@@ -46,11 +46,11 @@ class ThemeFixTests(TestCase):
         page = self.client.get("/")
         self.assertContains(page, 'data-theme="light"')
         self.client.login(username="student", password="pass1234")
-        page = self.client.get("/")
+        page = self.client.get(reverse("dashboard"))
         self.assertContains(page, 'data-theme="light"')
         self.assertContains(page, 'value="dark"')
         self.client.cookies["ui_theme"] = "dark"
-        dark_page = self.client.get("/")
+        dark_page = self.client.get(reverse("dashboard"))
         self.assertContains(dark_page, 'data-theme="dark"')
         self.assertContains(dark_page, 'value="light"')
 
@@ -59,7 +59,7 @@ class ThemeFixTests(TestCase):
         self.client.post(reverse("set_theme"), {"mode": "dark"})
         self.user.refresh_from_db()
         self.assertEqual(self.user.theme_mode, "dark")
-        page = self.client.get("/")
+        page = self.client.get(reverse("dashboard"))
         self.assertContains(page, 'data-theme="dark"')
 
     def test_open_redirect_blocked(self):
@@ -71,5 +71,5 @@ class ThemeFixTests(TestCase):
 
         self.client.login(username="student", password="pass1234")
         SiteNotification.objects.create(recipient=self.user, message="Привет")
-        page = self.client.get("/")
+        page = self.client.get(reverse("dashboard"))
         self.assertContains(page, "menu-badge")

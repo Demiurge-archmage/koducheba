@@ -14,6 +14,7 @@ urlpatterns = [
     path("logout", views.logout_view, name="logout"),
     path("set-theme", views.set_theme, name="set_theme"),
     path("notifications", views.notifications, name="notifications"),
+    path("notifications/unread-count", views.notifications_unread_count, name="notifications_unread_count"),
     path(
         "group-invitations/<int:invitation_id>/respond",
         views.respond_to_group_invitation,

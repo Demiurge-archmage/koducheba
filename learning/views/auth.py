@@ -91,9 +91,9 @@ def _issue_session_email_code(request, user, purpose, subject, intro, recipient=
         raise EmailCodeThrottleError("Код уже отправлен. Подождите несколько минут перед повторной отправкой.")
     cache.set(throttle_key, sent + 1, 600)
     code = f"{secrets.randbelow(1_000_000):06d}"
-    request.session[f"{purpose}_code_hash"] = _hash_secret(code)
-    request.session[f"{purpose}_expires"] = (timezone.now() + timedelta(minutes=10)).timestamp()
-    request.session[f"{purpose}_attempts"] = 0
+    # Код хранится на сервере, а не в сессии браузера: подтвердить его можно
+    # с любого устройства, зная почту и код из письма.
+    cache.set(_code_store_key(purpose, recipient_email), {"hash": _hash_secret(code), "attempts": 0}, 600)
     send_mail(
         subject,
         f"{intro}\n\nКод: {code}\nКод действует 10 минут.",
@@ -103,17 +103,20 @@ def _issue_session_email_code(request, user, purpose, subject, intro, recipient=
     )
 
 
-def _check_session_email_code(request, purpose, code):
-    expires = request.session.get(f"{purpose}_expires", 0)
-    attempts = int(request.session.get(f"{purpose}_attempts", 0))
-    if attempts >= 5 or timezone.now().timestamp() > float(expires or 0):
+def _code_store_key(purpose, email):
+    return f"email-code-value:{purpose}:{(email or '').lower()}"
+
+
+def _check_session_email_code(request, purpose, code, email):
+    key = _code_store_key(purpose, email)
+    stored = cache.get(key)
+    if not stored or int(stored.get("attempts", 0)) >= 5:
         return False
-    expected = request.session.get(f"{purpose}_code_hash", "")
-    if not expected or not hmac.compare_digest(_hash_secret(code), expected):
-        request.session[f"{purpose}_attempts"] = attempts + 1
+    if not hmac.compare_digest(_hash_secret(code), stored["hash"]):
+        stored["attempts"] = int(stored.get("attempts", 0)) + 1
+        cache.set(key, stored, 600)
         return False
-    for key in (f"{purpose}_code_hash", f"{purpose}_expires", f"{purpose}_attempts"):
-        request.session.pop(key, None)
+    cache.delete(key)
     return True
 
 
@@ -136,9 +139,9 @@ def register(request):
         messages.error(request, "Введите корректный адрес электронной почты.")
         return redirect("register")
     existing = User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).first()
-    if existing:
-        # Не раскрываем, занят ли адрес: ответ и редирект одинаковые для всех.
-        # Владельцу адреса отправляем уведомление — если это он, подскажет войти.
+    if existing and existing.email_verified:
+        # Не раскрываем, занят ли адрес: ответ одинаковый для любого подтверждённого адреса.
+        # Владельцу отправляем уведомление — если это он, подскажет войти.
         try:
             send_mail(
                 "Попытка регистрации на КодУчёбе",
@@ -152,7 +155,7 @@ def register(request):
         except Exception:
             logger.exception("Не удалось отправить уведомление о повторной регистрации")
         messages.success(request, "Если этот адрес ещё не занят, мы отправили шестизначный код на вашу почту.")
-        return redirect("verify_email_code")
+        return redirect("login")
     candidate = User(username=email, email=email, full_name=full_name)
     try:
         password_validation.validate_password(password, user=candidate)
@@ -160,18 +163,27 @@ def register(request):
         for error in exc.messages:
             messages.error(request, error)
         return redirect("register")
-    user = None
+    # Неподтверждённый аккаунт с этой почтой — незавершённая регистрация:
+    # обновляем его данные и отправляем код заново, а не отказываем.
+    created = existing is None
+    user = existing
     try:
-        user = User.objects.create_user(
-            username=email,
-            email=email,
-            password=password,
-            full_name=full_name,
-            is_teacher=False,
-            email_verified=False,
-            is_active=True,
-            personal_data_consent_at=timezone.now(),
-        )
+        if created:
+            user = User.objects.create_user(
+                username=email,
+                email=email,
+                password=password,
+                full_name=full_name,
+                is_teacher=False,
+                email_verified=False,
+                is_active=True,
+                personal_data_consent_at=timezone.now(),
+            )
+        else:
+            user.full_name = full_name
+            user.set_password(password)
+            user.personal_data_consent_at = timezone.now()
+            user.save(update_fields=["full_name", "password", "personal_data_consent_at"])
         request.session["registration_user_id"] = user.pk
         _issue_session_email_code(
             request,
@@ -184,14 +196,14 @@ def register(request):
         return redirect("verify_email_code")
     except EmailCodeThrottleError as exc:
         logger.info("Дроссель кодов при регистрации: %s", exc)
-        if user:
+        if created and user:
             user.delete()
         request.session.pop("registration_user_id", None)
         messages.error(request, str(exc))
         return redirect("register")
     except Exception:
         logger.exception("Не удалось отправить код подтверждения регистрации")
-        if user:
+        if created and user:
             user.delete()
         request.session.pop("registration_user_id", None)
         messages.error(request, "Не удалось отправить код. Проверьте настройки почтового сервера и попробуйте снова.")
@@ -201,14 +213,22 @@ def register(request):
 @rate_limit("verify_email_code", limit=10, window_seconds=600)
 def verify_email_code(request):
     user_id = request.session.get("registration_user_id")
-    user = User.objects.filter(pk=user_id, email_verified=False).first()
-    if not user:
-        messages.error(request, "Сначала зарегистрируйтесь.")
-        return redirect("register")
+    user = User.objects.filter(pk=user_id, email_verified=False).first() if user_id else None
+    email = (request.POST.get("email") or request.GET.get("email") or "").strip().lower()
+    if not user and email:
+        # Подтверждение с другого устройства: сессии нет, ищем по почте.
+        user = User.objects.filter(email__iexact=email, email_verified=False).first()
     if request.method == "POST":
-        if not _check_session_email_code(request, "registration", request.POST.get("code", "").strip()):
+        if not user:
+            messages.error(request, "Аккаунт с такой почтой не найден или уже подтверждён. Зарегистрируйтесь.")
+            return redirect("register")
+        if not _check_session_email_code(request, "registration", request.POST.get("code", "").strip(), user.email):
             messages.error(request, "Код неверен, истёк или превышено число попыток.")
-            return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации"})
+            return render(
+                request,
+                "verify_login.html",
+                {"verification_title": "Подтверждение регистрации", "ask_email": not user_id, "email": user.email},
+            )
         user.email_verified = True
         user.save(update_fields=["email_verified"])
         request.session.pop("registration_user_id", None)
@@ -217,7 +237,15 @@ def verify_email_code(request):
         _trust_current_device(response, user)
         messages.success(request, "Электронная почта подтверждена. Добро пожаловать!")
         return response
-    return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации"})
+    if not user:
+        # Сессии регистрации нет (например, письмо открыли на другом устройстве):
+        # просим почту и код из письма вместо отказа.
+        return render(
+            request,
+            "verify_login.html",
+            {"verification_title": "Подтверждение регистрации", "ask_email": True, "email": email},
+        )
+    return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации", "email": user.email})
 
 
 def verify_email(request, token):
@@ -494,14 +522,15 @@ def profile_settings(request):
             return render(request, "profile_settings.html", {"awaiting_code": True})
         if action in {"confirm", "confirm_new_email"}:
             purpose = "profile_new_email" if action == "confirm_new_email" else "profile"
-            if not _check_session_email_code(request, purpose, request.POST.get("code", "").strip()):
+            pending = request.session.get("profile_pending", {})
+            code_email = (pending.get("username") or request.user.email) if action == "confirm_new_email" else request.user.email
+            if not _check_session_email_code(request, purpose, request.POST.get("code", "").strip(), code_email):
                 messages.error(request, "Код неверен, истёк или превышено число попыток.")
                 return render(
                     request,
                     "profile_settings.html",
                     {"awaiting_code": True, "awaiting_new_email_code": action == "confirm_new_email"},
                 )
-            pending = request.session.get("profile_pending", {})
             user = request.user
             username = pending.get("username") or user.username
             if action == "confirm" and username != user.email:

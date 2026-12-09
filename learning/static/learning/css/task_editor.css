@@ -84,3 +84,69 @@
   color: var(--muted);
   padding: 6px 0 2px;
 }
+
+/* Навигация по задачам модуля: выделенная пара кнопок под заголовком. */
+.task-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+.task-nav-button {
+  font-weight: 800;
+}
+.task-nav-next:not([disabled]) {
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.task-nav-button[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (max-width: 760px) {
+  .task-nav {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
+
+/* CodeMirror вместо textarea: наследует оформление .code-editor. */
+.CodeMirror {
+  min-height: 290px;
+  padding: 8px 0;
+  border: 1px solid var(--code-border);
+  border-radius: 12px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font:
+    14px/1.65 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.CodeMirror-focused {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.CodeMirror-linenumber {
+  color: var(--muted);
+}
+.CodeMirror pre.CodeMirror-placeholder {
+  color: var(--muted);
+}
+/* Подсказки автодополнения — в цветах сайта. */
+.CodeMirror-hints {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-family: inherit;
+}
+.CodeMirror-hint {
+  padding: 4px 10px;
+  color: var(--text);
+}
+li.CodeMirror-hint-active {
+  background: var(--primary);
+  color: #fff;
+}

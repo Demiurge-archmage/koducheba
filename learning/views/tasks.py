@@ -85,6 +85,14 @@ def task_editor(request, task_id):
             .first()
         )
 
+    # Навигация по задачам модуля: соседние задачи в порядке списка.
+    # «Следующая» доступна ученику только после решения текущей.
+    module_tasks = list(Task.objects.filter(module=task.module).order_by("order", "id"))
+    position = next((i for i, item in enumerate(module_tasks) if item.pk == task.pk), 0)
+    prev_task = module_tasks[position - 1] if position > 0 else None
+    next_task = module_tasks[position + 1] if position + 1 < len(module_tasks) else None
+    completed = bool(progress and progress.completed)
+
     return render(
         request,
         "task_editor.html",
@@ -102,6 +110,13 @@ def task_editor(request, task_id):
             if (request.user.is_teacher or request.user.is_teacher_coordinator or request.user.is_superuser)
             else {},
             "language_labels": LANGUAGE_LABELS,
+            "prev_task": prev_task,
+            "next_task": next_task,
+            # Учителю и админу навигация открыта всегда; ученику — после решения.
+            "next_unlocked": completed
+            or request.user.is_teacher
+            or request.user.is_teacher_coordinator
+            or request.user.is_superuser,
         },
     )
 

@@ -58,3 +58,24 @@ window.LearningCore = (() => {
 
   return { getCookie, apiFetch, ApiError };
 })();
+
+// Бейдж непрочитанных уведомлений у кнопки профиля: опрашиваем счётчик
+// раз в 30 секунд и обновляем значение без перезагрузки страницы.
+// Элемент разметки живёт в base.html ([data-unread-badge]).
+(() => {
+  "use strict";
+  const badge = document.querySelector("[data-unread-badge]");
+  if (!badge) return;
+  const poll = async () => {
+    try {
+      const data = await window.LearningCore.apiFetch("/notifications/unread-count");
+      const count = Number(data && data.unread) || 0;
+      badge.textContent = count > 99 ? "99+" : String(count);
+      badge.hidden = count === 0;
+    } catch (_) {
+      // Сеть или сессия пропали — бейдж оставляем как есть, повторим на цикле.
+    }
+  };
+  setInterval(poll, 30000);
+})();
+
