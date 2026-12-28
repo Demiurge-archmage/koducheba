@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import api, views
 
 urlpatterns = [
     path("", views.index, name="index"),
@@ -13,6 +13,29 @@ urlpatterns = [
     path("login", views.login_view, name="login"),
     path("logout", views.logout_view, name="logout"),
     path("set-theme", views.set_theme, name="set_theme"),
+    path("api/v1/auth/login", api.auth_login, name="api_auth_login"),
+    path("api/v1/auth/verify", api.auth_verify, name="api_auth_verify"),
+    path("api/v1/auth/logout", api.auth_logout, name="api_auth_logout"),
+    path("api/v1/me", api.me_view, name="api_me"),
+    path("api/v1/me/theme", api.update_theme, name="api_update_theme"),
+    path("api/v1/sync", api.sync_bundle, name="api_sync"),
+    path("api/v1/save_code", api.api_save_code, name="api_save_code"),
+    path("api/v1/reset_code", api.api_reset_code, name="api_reset_code"),
+    path("api/v1/check_code", api.api_check_code, name="api_check_code"),
+    path("api/v1/submissions/<int:submission_id>", api.api_submission_status, name="api_submission_status"),
+    path("api/v1/verify_local", api.api_verify_local, name="api_verify_local"),
+    path(
+        "api/v1/notifications/unread-count", api.api_notifications_unread_count, name="api_notifications_unread_count"
+    ),
+    path("api/v1/quiz/<int:task_id>", api.api_submit_quiz, name="api_submit_quiz"),
+    path("api/v1/notifications/read", api.api_notifications_read, name="api_notifications_read"),
+    path(
+        "api/v1/group-invitations/<int:invitation_id>/respond",
+        api.api_respond_invitation,
+        name="api_respond_invitation",
+    ),
+    path("notifications", views.notifications, name="notifications"),
+    path("notifications/unread-count", views.notifications_unread_count, name="notifications_unread_count"),
     path("notifications", views.notifications, name="notifications"),
     path("notifications/unread-count", views.notifications_unread_count, name="notifications_unread_count"),
     path(
