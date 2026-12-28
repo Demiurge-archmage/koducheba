@@ -130,7 +130,23 @@ class EditorLayoutBrowserTests(StaticLiveServerTestCase):
             enqueue.delay.side_effect = complete_immediately
             page = context.new_page()
             page.goto(self.live_server_url + reverse("task_editor", args=[self.task.pk]), wait_until="networkidle")
-            page.fill("#code", "def add_numbers(a, b): return a + b")
+            code_text = "def add_numbers(a, b): return a + b"
+            # При подключённом CodeMirror textarea скрыта: вводим код через сам CodeMirror,
+            # затем проверяем его штатную синхронизацию обратно в textarea (#code).
+            page.evaluate(
+                """(code) => {
+                    const cm = document.querySelector('.CodeMirror')?.CodeMirror;
+                    if (cm) {
+                        cm.setValue(code);
+                    } else {
+                        const el = document.getElementById('code');
+                        el.value = code;
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                }""",
+                code_text,
+            )
+            self.assertEqual(page.input_value("#code"), code_text)
             page.click("#check-button")
             page.wait_for_selector("#results-section:not([hidden])", timeout=10000)
             # Опрос статуса идёт ~раз в секунду: ждём итоговый заголовок.

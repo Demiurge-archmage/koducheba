@@ -213,9 +213,7 @@ class PrivacyAndLimitsTests(TestCase):
         other_device = self.client_class()
         response = other_device.get(reverse("verify_email_code"))
         self.assertContains(response, 'name="email"')
-        response = other_device.post(
-            reverse("verify_email_code"), {"email": "new@example.com", "code": code}
-        )
+        response = other_device.post(reverse("verify_email_code"), {"email": "new@example.com", "code": code})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse("dashboard"))
         self.assertTrue(User.objects.get(username="new@example.com").email_verified)

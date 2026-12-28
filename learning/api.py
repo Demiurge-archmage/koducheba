@@ -559,7 +559,7 @@ def api_respond_invitation(request, invitation_id):
     user = request.user
     with transaction.atomic():
         invitation = (
-            GroupInvitation.objects.select_for_update()
+            GroupInvitation.objects.select_for_update(of=("self",))
             .select_related("group", "invited_by")
             .filter(pk=invitation_id, student=user)
             .first()
