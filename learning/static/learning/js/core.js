@@ -78,4 +78,3 @@ window.LearningCore = (() => {
   };
   setInterval(poll, 30000);
 })();
-

@@ -245,7 +245,9 @@ def verify_email_code(request):
             "verify_login.html",
             {"verification_title": "Подтверждение регистрации", "ask_email": True, "email": email},
         )
-    return render(request, "verify_login.html", {"verification_title": "Подтверждение регистрации", "email": user.email})
+    return render(
+        request, "verify_login.html", {"verification_title": "Подтверждение регистрации", "email": user.email}
+    )
 
 
 def verify_email(request, token):
@@ -523,7 +525,9 @@ def profile_settings(request):
         if action in {"confirm", "confirm_new_email"}:
             purpose = "profile_new_email" if action == "confirm_new_email" else "profile"
             pending = request.session.get("profile_pending", {})
-            code_email = (pending.get("username") or request.user.email) if action == "confirm_new_email" else request.user.email
+            code_email = (
+                (pending.get("username") or request.user.email) if action == "confirm_new_email" else request.user.email
+            )
             if not _check_session_email_code(request, purpose, request.POST.get("code", "").strip(), code_email):
                 messages.error(request, "Код неверен, истёк или превышено число попыток.")
                 return render(

@@ -349,6 +349,20 @@ class TrustedDevice(models.Model):
         indexes = [models.Index(fields=["user", "expires_at"], name="trusted_device_user_exp_idx")]
 
 
+class ApiToken(models.Model):
+    """Токен доступа настольного клиента (заголовок Authorization: Bearer)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="api_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    prefix = models.CharField(max_length=12)
+    name = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "created_at"], name="api_token_user_idx")]
+
+
 class AssignmentDeadline(models.Model):
     """Дедлайн назначения модуля или отдельной задачи учебной группе.
 
